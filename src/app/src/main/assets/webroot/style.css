@@ -4113,3 +4113,4 @@ body:not(.ad-pc) .ad-stage .ad-hint { margin-bottom: 2px; }
 body:not(.ad-pc).ad-home-on .container { padding-bottom: 160px; }
 @media (min-height: 761px) { body:not(.ad-pc) .ad-globe { width: 144px; height: 144px; } body:not(.ad-pc) .ad-end { margin-top: 24px; } }
 :root[data-theme="dark"] body:not(.ad-pc) .ad-stage .ad-power.on { background: linear-gradient(rgba(255,90,120,.16), rgba(255,90,120,.16)), var(--ad-solid); }
+#update-modal-overlay .btn { margin: 0; min-height: 44px; align-self: center; }

@@ -393,6 +393,7 @@
             nt.onchange = function () { kk.setNotifTraffic(nt.checked); };
         } else $('ad-notif-row').hidden = true;
         if (!kk || typeof kk.openVpnSettings !== 'function' || !MV_NONROOT) $('ad-always').hidden = true;
+        updateRow();
         servers(); paint(); usage(); drawLive();
         setInterval(poll, 1000);
         setInterval(function () { if (onHome()) { paint(); if (tab() === 'tab-dashboard') adPing(false); } }, 1000);
@@ -405,6 +406,15 @@
         $('ad-share-none').textContent = 'Bản máy tính chưa phát wifi qua VPN được. Có thể chia sẻ bằng proxy bên dưới.';
         document.querySelector('#tab-me .ad-row[onclick*="tab-network"] small').textContent = 'Chọn card mạng, IPv6';
         document.querySelector('.ad-path .ad-end svg').innerHTML = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>';
+    }
+    // Mục "Kiểm tra bản cập nhật": bấm hộ nút kiểm tra có sẵn của app và hiện lại trạng thái của nó
+    window.adUpdate = function () { var b = $('btn-update-check'); if (b && !b.disabled) b.click(); };
+    function updateRow() {
+        var row = $('ad-upd'), st = $('app-update-status');
+        if (!window.ksu || typeof window.ksu.checkUpdate !== 'function' || !st) { row.hidden = true; return; }
+        var small = row.querySelector('small'), copy = function () { if (st.textContent) small.textContent = st.textContent; };
+        new MutationObserver(copy).observe(st, { childList: true, characterData: true, subtree: true });
+        copy();
     }
     window.adDebug = { nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };
 })();

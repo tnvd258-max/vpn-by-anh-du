@@ -5,7 +5,7 @@
 // installUpdate (older host) the APK link is opened in the browser through ksu.openUrl.
 (function () {
     'use strict';
-    var k = null;   // rebranded build: upstream updates are a different app
+    var k = window.ksu;
     var $ = function (id) { return document.getElementById(id); };
     if (!k || typeof k.checkUpdate !== 'function' || typeof k.getUpdateInfo !== 'function') return;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
@@ -96,9 +96,11 @@
         if (ov) ov.style.display = 'none';
     }
     var shownFor = null;     // versionCode the popup was already shown for in this page session
+    function autoOn() { try { return !!k.getAutoUpdateCheck(); } catch (e) { return true; } }
+    var hiddenAt = 0;
     function maybeShowModal() {
         var upd = newer();
-        if (!upd || tok(upd) === stored(DISMISS_KEY)) return;
+        if (!upd || installing || !autoOn()) return;      // reminds on every open until updated or switched off
         if (shownFor === tok(upd)) return;
         shownFor = tok(upd);
         showModal(upd);
@@ -241,7 +243,7 @@
             if (r.available) store(DISMISS_KEY, null);          // asked for it: show the banner again
             else if (typeof showToast === 'function') showToast(t('toast_update_uptodate'));
             render();
-            if (r.available) { shownFor = null; maybeShowModal(); }
+            if (r.available) { shownFor = tok(r); showModal(r); }
         };
         btn.addEventListener('click', function () {
             btn.disabled = true;
@@ -287,7 +289,9 @@
 
         // back from the background: a daily job may have refreshed the result meanwhile
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) { loadInfo(); render(); }
+            if (document.hidden) { hiddenAt = Date.now(); return; }
+            loadInfo(); render();
+            if (hiddenAt && Date.now() - hiddenAt > 5000) { shownFor = null; maybeShowModal(); }
         });
     }
 })();
