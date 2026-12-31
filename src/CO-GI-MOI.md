@@ -1,2 +1,2 @@
-- Thống kê có nút "Đặt lại" để đưa lưu lượng hôm nay của máy này về 0.
-- Không còn hiện số lưu lượng do trang web của gói gửi về, app chỉ đếm lưu lượng chạy trên máy.
+- Máy chủ có nút "Kiểm tra server sống / die", kèm bộ lọc Die để xem riêng các máy chủ đã hỏng.
+- Sửa lỗi lưu lượng tự nhảy lên nhiều GB: giờ chỉ đếm phần do chính app này chuyển, không tính app VPN khác.
