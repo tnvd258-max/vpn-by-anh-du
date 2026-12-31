@@ -1620,10 +1620,12 @@ function _fmtBytesGB(n, nf) {
 // Usage bar + expiry line shown under a subscription's header.
 function _mkSubUsageRow(usage) {
     const nf = new Intl.NumberFormat(currentLang === 'zh-tw' ? 'zh-TW' : currentLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    const used = usage.up + usage.down;
+    const used = usage.up + usage.down, showQuota = false;   // VPN by Anh Du: only the expiry date, not the provider's own counter
     const row = document.createElement('div');
     row.className = 'sub-usage-row';
-    if (usage.total > 0) {
+    if (!showQuota) {
+        // nothing: the app counts this phone's traffic itself (Thống kê)
+    } else if (usage.total > 0) {
         const pct = Math.min(100, used / usage.total * 100);
         const bar = document.createElement('div');
         bar.className = 'sub-usage-bar' + (pct >= 90 ? ' danger' : '');
@@ -2450,7 +2452,7 @@ function renderProfiles() {
 
         header.appendChild(menuWrap);
         group.appendChild(header);
-        if (catData.usage) group.appendChild(_mkSubUsageRow(catData.usage));
+        if (catData.usage && catData.usage.expire > 0) group.appendChild(_mkSubUsageRow(catData.usage));
         if (fetching) group.appendChild(_mkCategoryLoadingRow());
 
         const listNode = document.createElement('div');

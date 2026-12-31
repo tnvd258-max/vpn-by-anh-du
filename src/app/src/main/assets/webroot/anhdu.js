@@ -130,6 +130,13 @@
         var v = days()[dayKey(d)] || { d: 0, u: 0 }, name = d.getDate() + '/' + (d.getMonth() + 1);
         return { name: name, short: name, now: today, d: v.d, u: v.u, sum: v.d + v.u };
     }
+    // Đặt lại lưu lượng hôm nay của riêng máy này. Bỏ mốc cũ để phần đã đếm không bị cộng lại ở lần đọc sau.
+    window.adResetToday = async function () {
+        if (!await showConfirm('Đặt lại lưu lượng hôm nay của máy này về 0? Tổng tuần và tháng cũng trừ phần hôm nay. Không lấy lại được.', { okText: 'Đặt lại' })) return;
+        delete store.days[dayKey(new Date())]; store.base = null; save(); stats();
+        $('ad-st-pick').textContent = TAP + ' vào cột để xem chi tiết';
+        showToast('Đã đặt lại lưu lượng hôm nay', 'success');
+    };
     function usage() { if (tab() === 'tab-stats') stats(); }
 
     // ---- Thống kê
@@ -158,6 +165,7 @@
         var sum = d + u;
         $('ad-st-total').textContent = bytes(sum); $('ad-st-down').textContent = bytes(d); $('ad-st-up').textContent = bytes(u);
         $('ad-st-fill').style.width = (sum ? d / sum * 100 : 0) + '%'; $('ad-st-meter').classList.toggle('empty', !sum);
+        $('ad-st-reset').hidden = !(sum > 0 && period === 'day' && days() === store.days);      // chỉ số của chính máy này, trong mục Hôm nay
         $('ad-st-empty').hidden = sum > 0; $('ad-st-chart').hidden = !sum;
         bars($('ad-st-bars'), list, $('ad-st-pick'), sparse);
         info();

@@ -206,7 +206,7 @@
             <div class="ad-seg wide"><button type="button" id="ad-p-day" class="active" onclick="adPeriod('day')">Hôm nay</button><button type="button" id="ad-p-week" onclick="adPeriod('week')">Tuần này</button><button type="button" id="ad-p-month" onclick="adPeriod('month')">Tháng này</button></div>
             <div class="ad-home">
                 <div class="ad-card">
-                    <span class="ad-lbl">Lưu lượng trong kỳ</span><strong class="ad-big" id="ad-st-total">0 B</strong>
+                    <div class="ad-sthead"><span class="ad-lbl">Lưu lượng trong kỳ</span><button type="button" class="ad-textbtn" id="ad-st-reset" onclick="adResetToday()" hidden>Đặt lại</button></div><strong class="ad-big" id="ad-st-total">0 B</strong>
                     <div class="ad-meter empty" id="ad-st-meter"><i id="ad-st-fill"></i></div>
                     <div class="ad-two"><div><span class="ad-lbl"><i class="ad-dot d"></i>Tải về</span><strong class="ad-num" id="ad-st-down">0 B</strong></div><div><span class="ad-lbl"><i class="ad-dot u"></i>Tải lên</span><strong class="ad-num" id="ad-st-up">0 B</strong></div></div>
                 </div>

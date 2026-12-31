@@ -4147,3 +4147,5 @@ body:not(.ad-pc).ad-home-on .container { padding-bottom: 160px; }
 .ad-dev b { font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ad-dev small { font-size: 13px; color: var(--md-on-surface-variant); } .ad-dev span { font-size: 13.5px; }
 .ad-devact { display: flex; gap: 6px; margin-left: -10px; } #ad-st-dev { margin: 0 0 12px; } #ad-st-dev button { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
 .ad-accbox { max-height: calc(100vh - 32px); overflow-y: auto; }
+
+.ad-sthead { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin: -10px 0 -6px; } #ad-st-reset { margin-right: -10px; } #ad-st-reset[hidden] { display: none; }
