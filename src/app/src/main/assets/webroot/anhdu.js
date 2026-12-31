@@ -42,11 +42,24 @@
     // rx = down, tx = up. Android adds up everything that ever crossed "tun0" since the phone booted, other VPN apps
     // included, so the first reading (ever, and after each connect seen here) is only a starting point, never usage.
     var offSeen = false, rebase = false;
-    function record(rx, tx) {
-        var now = Date.now(), b = store.base;
-        if (!b || rebase) { rebase = false; store.base = { rx: rx, tx: tx, t: now }; save(); return; }
-        var same = rx >= b.rx && tx >= b.tx;
-        var dr = same ? rx - b.rx : rx, dt = same ? tx - b.tx : tx;
+    // Counters of the tunnel include whatever another VPN app sent through it while this app was closed. c.uidRx / c.uidTx
+    // are what this app itself moved on the real network, so usage never grows by more than that ("spare" absorbs the lag
+    // between the two counters). Without them (root mode, old hosts) the tunnel counter is used alone.
+    var SPARE = 16e6;
+    function fair(tun, own, b, k) {
+        var have = own + (b['s' + k] || 0), need = tun + (b['p' + k] || 0), take = Math.min(have, need);
+        return { take: take, s: Math.min(SPARE, have - take), p: Math.min(SPARE, need - take) };
+    }
+    function record(c) {
+        var rx = c.rx, tx = c.tx, now = Date.now(), b = store.base, own = c.uidRx >= 0 && c.uidTx >= 0 && c.uidRx + c.uidTx > 0;
+        var nb = { rx: rx, tx: tx, t: now, i: c.iface || '' }; if (own) { nb.ar = c.uidRx; nb.at = c.uidTx; }
+        if (!b || rebase || own !== (b.ar !== undefined)) { rebase = false; store.base = nb; save(); return; }
+        var same = rx >= b.rx && tx >= b.tx && nb.i === (b.i || '');
+        var dr = same ? rx - b.rx : own ? rx : 0, dt = same ? tx - b.tx : own ? tx : 0;
+        if (own) {
+            var up = c.uidRx >= b.ar && c.uidTx >= b.at, r = fair(dr, up ? c.uidRx - b.ar : c.uidRx, b, 'r'), t0 = fair(dt, up ? c.uidTx - b.at : c.uidTx, b, 't');
+            dr = r.take; dt = t0.take; nb.sr = r.s; nb.pr = r.p; nb.st = t0.s; nb.pt = t0.p;
+        }
         if (dr || dt) {
             var from = same ? Math.max(b.t, now - 7 * 864e5) : now - 1, span = Math.max(1, now - from), t = from;
             while (t < now) {
@@ -58,7 +71,7 @@
                 t = next;
             }
         }
-        store.base = { rx: rx, tx: tx, t: now };
+        store.base = nb;
         save();
     }
 
@@ -86,7 +99,7 @@
             busy = false;
             if (!c) return;
             var now = Date.now();
-            record(c.rx, c.tx);
+            record(c);
             if (prev && now - prev.t < 5000 && c.rx >= prev.rx && c.tx >= prev.tx) {
                 var s = Math.max(0.2, (now - prev.t) / 1000), v = { d: (c.rx - prev.rx) / s, u: (c.tx - prev.tx) / s };
                 hist.push(v); if (hist.length > 60) hist.shift();
@@ -196,22 +209,23 @@
             var b = document.createElement('button'); b.type = 'button'; b.textContent = c || 'Tất cả nhóm'; b.className = c === group ? 'active' : '';
             b.onclick = function () { group = c; servers(); }; seg.append(b);
         });
-        ['all', 'fast', 'none'].forEach(function (f) { $('ad-f-' + f).classList.toggle('active', f === filter); });
+        ['all', 'fast', 'none', 'dead'].forEach(function (f) { $('ad-f-' + f).classList.toggle('active', f === filter); });
         box.textContent = '';
         cats.forEach(function (c) {
             if (group && c !== group) return;
             (profiles[c].nodes || []).forEach(function (n) {
-                var r = _probeResults.get(_pingKey(c, n.id)), v = ms(r);
+                var r = _probeResults.get(_pingKey(c, n.id)), v = ms(r), h = r && health.get(_pingKey(c, n.id)), dead = !!h && h.r === r && !h.ok, live = !!h && h.r === r && h.ok;
                 if (q && (n.name + ' ' + n.address).toLowerCase().indexOf(q) < 0) return;
                 if (filter === 'fast' && !(v !== null && v <= 150)) return;
-                if (filter === 'none' && v !== null) return;
+                if (filter === 'none' && (v !== null || dead)) return;
+                if (filter === 'dead' && !dead) return;
                 var sel = activeConfig === c + ':' + n.id, b = document.createElement('button'), t = document.createElement('span'), nm = document.createElement('b'), mt = document.createElement('small'), p = document.createElement('em');
                 b.type = 'button'; b.className = 'ad-node-card' + (sel ? ' sel' : ''); b.setAttribute('aria-pressed', sel);
                 if (!_isGroupNode(n)) b.append(_mkFlagImg(n));
                 nm.textContent = n.name || n.address;
                 mt.textContent = (sel ? 'Đang chọn · ' : '') + (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + n.address);
                 t.append(nm, mt);
-                p.textContent = r ? r.text : '— ms'; if (r) p.style.color = r.color;
+                p.textContent = dead ? 'Die' : r ? r.text : '— ms'; if (r) p.style.color = r.color; if (live || dead) p.className = live ? 'live' : 'dead';
                 b.append(t, p);
                 b.onclick = function () { if (!sel) selectNode(c, n.id); };
                 var wrap = document.createElement('div'); wrap.className = 'ad-node-wrap'; wrap.append(b);
@@ -234,6 +248,30 @@
         var c = Object.keys(profiles).filter(function (x) { return (!group || x === group) && (profiles[x].nodes || []).length; });
         if (!c.length) return showToast('Chưa có máy chủ để kiểm tra', 'error');
         c.forEach(function (x) { runCategoryTest(null, x, 'tcp'); });
+    };
+    // Sống / die: đi thật qua từng máy chủ ra Internet (phép đo HTTP có sẵn của app), không chỉ gõ cửa cổng.
+    var health = new Map(), checking = false;
+    window.adCheckAll = async function () {
+        if (checking) return;
+        var list = [], done = 0, btn = $('ad-check-t'), old = btn.textContent;
+        Object.keys(profiles).forEach(function (c) { if (!group || c === group) (profiles[c].nodes || []).forEach(function (n) { if (!_isGroupNode(n)) list.push({ c: c, n: n }); }); });
+        if (!list.length) return showToast('Chưa có máy chủ để kiểm tra', 'error');
+        checking = true; $('ad-check').disabled = true; btn.textContent = 'Đang kiểm tra 0/' + list.length;
+        try {
+            await parallelWithLimit(list, NODE_TEST_CONCURRENCY, async function (x) {
+                var k = _pingKey(x.c, x.n.id);
+                await _execNodeProbe(x.n, x.c, 'http', { fallback: true });
+                x.r = _probeResults.get(k); x.ok = ms(x.r) !== null;
+                if (x.ok) health.set(k, { r: x.r, ok: true });
+                btn.textContent = 'Đang kiểm tra ' + (++done) + '/' + list.length; later();
+            });
+            var ok = list.filter(function (x) { return x.ok; }).length, net = ok > 0;
+            if (!net) { try { net = (await httpRequest({ url: DELAY_TEST_URL, failOnError: false, timeoutMs: 6000 })).status > 0; } catch (e) { net = false; } }
+            if (!net) return showToast('Không máy chủ nào phản hồi và máy đang không vào được mạng. Kiểm tra mạng rồi thử lại.', 'error');
+            list.forEach(function (x) { if (!x.ok) health.set(_pingKey(x.c, x.n.id), { r: x.r, ok: false }); });
+            var cur = list.find(function (x) { return !x.ok && activeConfig === x.c + ':' + x.n.id; });
+            showToast(ok + '/' + list.length + ' máy chủ còn sống' + (cur ? '. Máy chủ đang chọn đã die, hãy đổi máy khác' : ''), ok === list.length ? 'success' : 'info');
+        } finally { checking = false; $('ad-check').disabled = false; btn.textContent = old; later(); }
     };
     window.adUpdateSubs = function () {
         var c = Object.keys(profiles).filter(function (x) { return (!group || x === group) && profiles[x].url; });

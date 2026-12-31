@@ -346,7 +346,7 @@
                 var from = list[0];
                 if (await showConfirm('Đã lấy link VPN về. Dùng luôn thiết lập của "' + from.name + '" cho máy này?', { okText: 'Dùng luôn' })) src = from.d;
             } else if (!me && !list.length && old) {             // bản lưu của app v1.4, v1.5: chưa có danh sách máy
-                adUsage.merge(old.usage); var sc = old.settings && old.settings.scopes || {};
+                var sc = old.settings && old.settings.scopes || {};
                 if (!had && Object.keys(sc).length > 1) src = { s: sc, f: [old.settings.format, old.settings.version], a: sc.profiles && sc.profiles.activeConfig };
             }
             draw();
