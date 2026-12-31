@@ -1,0 +1,59 @@
+name: Build APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: custom
+      - uses: actions/checkout@v4
+        with:
+          repository: vincentng295/magic_v2ray
+          ref: 62f129c7d2fab2ee94280adfbc24f87895fb93fa
+          submodules: recursive
+          path: src
+      - name: Apply VPN by Anh Du changes
+        working-directory: src
+        run: git apply --binary ../custom/vpn-anh-du.patch
+      - name: Find Android NDK
+        run: |
+          ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          [ -d "$ndk/toolchains/llvm/prebuilt" ] || { echo "::error::Android NDK not found"; exit 1; }
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/core/xray-core/go.mod
+          cache: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - name: Signing key (optional)
+        working-directory: src
+        env:
+          KEY_ENV: ${{ secrets.MV2R_KEYSTORE_ENV }}
+        run: |
+          if [ -n "$KEY_ENV" ]; then printf '%s\n' "$KEY_ENV" > MV2R_KEYSTORE.env; chmod 600 MV2R_KEYSTORE.env; fi
+      - name: Build
+        working-directory: src
+        run: |
+          chmod +x build.sh
+          ./build.sh
+      - name: Remove signing key
+        if: always()
+        run: rm -f src/MV2R_KEYSTORE.env
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VPN-by-Anh-Du-APK
+          path: |
+            src/dist/*-arm64-v8a.apk
+            src/dist/*-armeabi-v7a.apk
+          if-no-files-found: error
