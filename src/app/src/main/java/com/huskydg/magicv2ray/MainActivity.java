@@ -22,6 +22,7 @@ import android.view.ViewGroup;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.ValueCallback;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -54,6 +55,8 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.local";
     private static final String START_URL = "https://" + HOST + "/webroot/index.html";
     private static final int REQ_FILE = 1;
+    private static final int REQ_CAMERA = 39;
+    private PermissionRequest pendingCamera;
     private static final int REQ_SAVE = 3;
     private String pendingSaveText;
     private String pendingSaveCb;
@@ -563,7 +566,42 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Answers the page's camera request with the app's own permission state. */
+    private void answerCamera(PermissionRequest r) {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        } else {
+            r.deny();
+        }
+    }
+
     private final class HostChromeClient extends WebChromeClient {
+        /** QR scanner (qr.js): camera only, bundled page only, after the Android permission dialog. */
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            runOnUiThread(() -> {
+                Uri o = request.getOrigin();
+                String[] res = request.getResources();
+                boolean cameraOnly = res.length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res[0]);
+                if (!cameraOnly || o == null || !"https".equals(o.getScheme()) || !HOST.equals(o.getHost())) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    answerCamera(request);
+                    return;
+                }
+                if (pendingCamera != null) pendingCamera.deny();
+                pendingCamera = request;
+                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_CAMERA);
+            });
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest request) {
+            if (pendingCamera == request) pendingCamera = null;
+        }
+
         @Override
         public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
             new AlertDialog.Builder(dialogContext())
@@ -868,6 +906,12 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA) {
+            PermissionRequest r = pendingCamera;
+            pendingCamera = null;
+            if (r != null) answerCamera(r);
+            return;
+        }
         if (!askLocalNetworkOnce()) BatteryOpt.askOnce(this);
     }
 
