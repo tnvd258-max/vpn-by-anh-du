@@ -1,0 +1,25 @@
+/dist
+/module/bin/*/xray
+/module/bin/*/xray.version
+/module/bin/*/xhuskydg_helper
+/module/bin/*/xhuskydg_helper.version
+/module/bin/*/busybox
+/module/bin/*/bpf2socks
+/module/bin/*/busybox.version
+
+# Android app
+/app/src/main/jniLibs/
+/app/build/
+/build/
+.gradle/
+local.properties
+# toolchains downloaded by ./build.sh --prepare (JDK, Go, Android SDK/NDK)
+/.toolchain/
+*.jks
+*.keystore
+MV2R_KEYSTORE.env
+
+# curl applet: downloaded BoringSSL + compiled objects
+/native/curl/.deps/
+/native/curl/.build/
+native/.build-busybox/

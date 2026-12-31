@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 LIGHT tokens (default green). values-night/colors.xml holds the dark ones.
+         Only the setup / welcome screens use these; the WebUI is themed by theme.js. -->
+    <color name="mv_bg">#E9EEFB</color>
+    <color name="mv_surface_container">#FFFFFF</color>
+    <color name="mv_surface_container_high">#F3F5FD</color>
+    <color name="mv_on_surface">#111A35</color>
+    <color name="mv_on_surface_variant">#5D6785</color>
+    <color name="mv_primary">#4F46E5</color>
+    <color name="mv_on_primary">#FFFFFF</color>
+    <color name="mv_primary_container">#E0E3FF</color>
+    <color name="mv_on_primary_container">#111A5C</color>
+    <color name="mv_secondary_container">#DDE5FA</color>
+    <color name="mv_on_secondary_container">#111A35</color>
+    <color name="mv_positive">#1E7A3C</color>
+    <color name="mv_negative">#BA1A1A</color>
+    <color name="mv_error">#BA1A1A</color>
+    <color name="mv_error_container">#FFDAD6</color>
+    <color name="mv_ripple">#334F46E5</color>
+    <color name="mv_ripple_on_primary">#33FFFFFF</color>
+    <color name="mv_card_stroke">#335064A0</color>
+</resources>

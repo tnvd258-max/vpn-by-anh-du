@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 DARK tokens (default green), same as the WebUI fallback in style.css. -->
+    <color name="mv_bg">#0C1127</color>
+    <color name="mv_surface_container">#1B2344</color>
+    <color name="mv_surface_container_high">#242E57</color>
+    <color name="mv_on_surface">#EEF1FF</color>
+    <color name="mv_on_surface_variant">#9AA4C8</color>
+    <color name="mv_primary">#A5B4FC</color>
+    <color name="mv_on_primary">#111A5C</color>
+    <color name="mv_primary_container">#3730A3</color>
+    <color name="mv_on_primary_container">#E0E3FF</color>
+    <color name="mv_secondary_container">#2A3566</color>
+    <color name="mv_on_secondary_container">#EEF1FF</color>
+    <color name="mv_positive">#A8DAB5</color>
+    <color name="mv_negative">#F2B8B5</color>
+    <color name="mv_error">#F2B8B5</color>
+    <color name="mv_error_container">#8C1D18</color>
+    <color name="mv_ripple">#33A5B4FC</color>
+    <color name="mv_ripple_on_primary">#33111A5C</color>
+    <color name="mv_card_stroke">#33A0B4FF</color>
+</resources>
