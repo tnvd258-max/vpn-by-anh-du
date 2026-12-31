@@ -1,0 +1,3 @@
+- Cập nhật ngay trong app: vào Cài đặt, bấm Kiểm tra bản cập nhật.
+- App tự báo có bản mới mỗi lần mở app, tắt được trong Cài đặt, mục Giao diện và sao lưu.
+- Từ bản này trở đi, bản mới cài đè lên được, không phải gỡ app và dán lại link.
