@@ -818,7 +818,9 @@ public class MainActivity extends Activity {
         if (path == null || path.contains("..") || path.length() < 2) return notFound();
         try {
             InputStream in = getAssets().open(path.substring(1));
-            return new WebResourceResponse(mimeFor(path), "utf-8", in);
+            WebResourceResponse r = new WebResourceResponse(mimeFor(path), "utf-8", in);
+            r.setResponseHeaders(java.util.Collections.singletonMap("Cache-Control", "no-store"));   // never mix files of two app versions
+            return r;
         } catch (IOException e) {
             return notFound();
         }

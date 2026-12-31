@@ -224,6 +224,36 @@ final class KsuBridge {
         return GeoAssets.dir(ctx);
     }
 
+    /**
+     * Stable id of this phone for the account's device list: a hash of ANDROID_ID, which Android keeps per app signing
+     * key across uninstall / reinstall. Not the IMEI (apps cannot read that) and useless outside this app.
+     */
+    @JavascriptInterface
+    public String deviceId() {
+        try {
+            String id = android.provider.Settings.Secure.getString(ctx.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+            if (id == null || id.isEmpty()) return "";
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(("vpn-by-anh-du|" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return android.util.Base64.encodeToString(h, android.util.Base64.NO_WRAP);
+        } catch (java.security.NoSuchAlgorithmException | RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** The name the user gave the phone, else maker + model. */
+    @JavascriptInterface
+    public String deviceName() {
+        String n = null;
+        try {
+            n = android.provider.Settings.Global.getString(ctx.getContentResolver(), "device_name");
+        } catch (RuntimeException ignored) {
+        }
+        if (n != null && !n.trim().isEmpty()) return n.trim();
+        String m = String.valueOf(android.os.Build.MODEL), b = String.valueOf(android.os.Build.MANUFACTURER);
+        return m.toLowerCase(java.util.Locale.ROOT).startsWith(b.toLowerCase(java.util.Locale.ROOT)) ? m : b + " " + m;
+    }
+
     /** Saves a PNG (base64) to Pictures/VPN by Anh Du. callback(0) saved, (1) failed, (2) permission asked, press again. */
     @JavascriptInterface
     public void saveImage(final String name, final String b64, final String callback) {
