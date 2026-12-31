@@ -1,3 +1,2 @@
-- Cập nhật ngay trong app: vào Cài đặt, bấm Kiểm tra bản cập nhật.
-- App tự báo có bản mới mỗi lần mở app, tắt được trong Cài đặt, mục Giao diện và sao lưu.
-- Từ bản này trở đi, bản mới cài đè lên được, không phải gỡ app và dán lại link.
+- Thêm máy chủ bằng mã QR: quét bằng camera hoặc chọn ảnh có sẵn trong máy.
+- Tạo mã QR từ máy chủ của bạn để máy khác quét.
