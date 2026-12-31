@@ -9,17 +9,6 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: custom
-      - uses: actions/checkout@v4
-        with:
-          repository: vincentng295/magic_v2ray
-          ref: 62f129c7d2fab2ee94280adfbc24f87895fb93fa
-          submodules: recursive
-          path: src
-      - name: Apply VPN by Anh Du changes
-        working-directory: src
-        run: git apply --binary ../custom/vpn-anh-du.patch
       - name: Find Android NDK
         run: |
           ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"

@@ -1,0 +1,40 @@
+name: Luu ma nguon day du
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - uses: actions/checkout@v4
+        with:
+          repository: vincentng295/magic_v2ray
+          ref: 62f129c7d2fab2ee94280adfbc24f87895fb93fa
+          submodules: recursive
+          persist-credentials: false
+          path: full
+      - name: Apply changes and copy the full source into src/
+        run: |
+          set -e
+          [ ! -e repo/src ] || { echo "::error::src/ already exists, not overwriting it"; exit 1; }
+          git -C full apply --binary ../repo/vpn-anh-du.patch
+          # workflows of the original project are not used here (and must not run)
+          rm -rf full/.github/workflows full/.gitmodules
+          find full -name .git -prune -exec rm -rf {} +
+          mv full repo/src
+          find repo/src -type f -size +95M -print | (! grep .)
+          du -sh repo/src
+          cd repo
+          git config core.autocrlf false
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f src
+          git rm -q --cached vpn-anh-du.patch
+          git commit -q -m "Them toan bo ma nguon VPN by Anh Du (Magic V2Ray 62f129c7 + thay doi)"
+          git push
+          echo "$(git ls-files src | wc -l) files" >> "$GITHUB_STEP_SUMMARY"
