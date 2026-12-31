@@ -1,2 +1,2 @@
-- Tài khoản: đăng nhập để giữ link VPN, thiết lập và thống kê khi gỡ app hoặc đổi máy. Dữ liệu được mã hóa trên máy trước khi gửi.
-- Bảng mã QR mới có khung, thêm nút Tải ảnh QR.
+- Tài khoản lưu gần như ngay lập tức khi đổi link VPN hay thiết lập, và gửi ngay khi thoát app.
+- Ô tài khoản báo rõ khi còn thay đổi chưa gửi được.
