@@ -1,0 +1,127 @@
+name: Build Windows
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'De trong = chi build thu. Ghi v1.0 = dang file cai vao trang tai v1.0'
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/core/xray-core/go.mod
+          cache: false
+      - name: Install NSIS and resource compiler
+        run: sudo apt-get update && sudo apt-get install -y nsis binutils-mingw-w64-x86-64
+      - name: App icon and manifest
+        working-directory: src/desktop
+        run: x86_64-w64-mingw32-windres --preprocessor=cat -O coff -i app.rc -o rsrc_windows_amd64.syso
+      - name: Tests
+        working-directory: src/desktop
+        run: go vet ./... && go test ./...
+      # wintun.dll: file goc trong ban phat hanh chinh thuc cua Xray, kiem tra SHA-256
+      - name: Fetch wintun.dll
+        run: |
+          set -e
+          mkdir -p src/desktop/dist/windows-amd64 "$RUNNER_TEMP/xw"
+          curl -fsSL -o "$RUNNER_TEMP/xw/x.zip" https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip
+          echo "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d  $RUNNER_TEMP/xw/x.zip" | sha256sum -c -
+          unzip -o -j "$RUNNER_TEMP/xw/x.zip" wintun.dll -d src/desktop/dist/windows-amd64
+          echo "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce  src/desktop/dist/windows-amd64/wintun.dll" | sha256sum -c -
+      - name: Build installer
+        run: |
+          set -e
+          sh src/desktop/build.sh windows
+          ls -la src/desktop/dist src/desktop/dist/windows-amd64
+          test -s src/desktop/dist/VPN-by-Anh-Du-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VPN-by-Anh-Du-Windows
+          path: src/desktop/dist/VPN-by-Anh-Du-Setup.exe
+          if-no-files-found: error
+
+  test:
+    name: Cai va chay thu tren Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src/desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: VPN-by-Anh-Du-Windows
+          path: setup
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.55.0
+      - name: Install silently and check
+        shell: pwsh
+        run: |
+          $p = Start-Process -Wait -PassThru setup\VPN-by-Anh-Du-Setup.exe -ArgumentList '/S'
+          "installer exit $($p.ExitCode)"
+          $d = "$env:ProgramFiles\VPN by Anh Du"
+          Get-ChildItem $d | Select-Object Name, Length | Format-Table
+          foreach ($f in 'VPN-by-Anh-Du.exe','xray.exe','wintun.dll','geoip.dat','geosite.dat','LICENSE.txt','webroot\anhdu.js','uninstall.exe') { if (-not (Test-Path "$d\$f")) { throw "missing $f" } }
+          & "$d\xray.exe" version
+      - name: Run the app
+        run: python src/desktop/thu-windows.py
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $d = "$env:ProgramFiles\VPN by Anh Du"
+          Start-Process -Wait "$d\uninstall.exe" -ArgumentList '/S', "_?=$d"
+          if (Test-Path "$d\VPN-by-Anh-Du.exe") { throw 'app still there' }
+          'uninstalled'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anh-chay-thu-windows
+          path: shots
+          if-no-files-found: ignore
+
+  publish:
+    name: Dang len trang tai
+    if: inputs.tag != ''
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VPN-by-Anh-Du-Windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Ten phien ban phai dang v1.0"; exit 1; }
+          f="VPN-by-Anh-Du-$TAG-windows.exe"
+          mv VPN-by-Anh-Du-Setup.exe "$f"
+          gh release view "$TAG" -R "$REPO" --json body -q .body > notes.md
+          sed -i '/^<!-- windows -->$/,$d' notes.md
+          {
+            echo '<!-- windows -->'
+            echo '## Bản cho máy tính Windows'
+            echo
+            echo "1. Tải **$f**, cần Windows 10 hoặc 11 bản 64-bit."
+            echo '2. Mở file để cài. File chưa có chữ ký số nên Windows có thể hiện cảnh báo SmartScreen.'
+            echo '3. Mở app, vào **Máy chủ**, bấm **Dán link VPN**, rồi về **Trang chủ** bấm nút tròn.'
+            echo
+            echo "Mã nguồn bản Windows: https://github.com/$REPO/tree/$GITHUB_SHA/src"
+            echo
+            echo "SHA-256: \`$(sha256sum "$f" | cut -d' ' -f1)\`"
+          } >> notes.md
+          gh release upload "$TAG" "$f" -R "$REPO" --clobber
+          gh release edit "$TAG" -R "$REPO" --notes-file notes.md
