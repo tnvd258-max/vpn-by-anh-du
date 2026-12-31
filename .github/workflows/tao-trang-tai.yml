@@ -30,12 +30,17 @@ jobs:
           cp apk/*-arm64-v8a.apk "out/VPN-by-Anh-Du-$TAG.apk"
           cp apk/*-armeabi-v7a.apk "out/VPN-by-Anh-Du-$TAG-may-cu.apk"
           cat > notes.md <<EOF
+          ## Có gì mới
+          - Trang chủ mới: quả địa cầu, nút kết nối nằm ngay trên thanh menu, biểu đồ không phải lướt.
+          - Sửa lỗi Thống kê tính nhầm cả lưu lượng có sẵn của máy từ trước.
+          - Sửa lỗi giao diện bị thu nhỏ khi thêm link có tên dài.
+
           ## Tải và cài đặt
           1. Tải **VPN-by-Anh-Du-$TAG.apk**. Máy cũ báo không tương thích thì tải bản **may-cu**.
           2. Mở file để cài. Nếu Android hỏi, cho phép cài ứng dụng từ nguồn này.
           3. Mở app, chọn **Chế độ VPN**.
           4. Sao chép link VPN được cấp, vào **Máy chủ**, bấm **Dán link VPN**.
-          5. Về **Trang chủ**, bấm nút tròn để kết nối.
+          5. Về **Trang chủ**, bấm **Kết nối**.
 
           Cần Android 8.0 trở lên. App không kèm sẵn máy chủ, bạn cần có link VPN riêng.
 
