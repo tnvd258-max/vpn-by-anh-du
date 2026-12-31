@@ -108,15 +108,55 @@
             ['M', 'L'].some(function (lv) { try { q = make(0, lv); q.addData(n.rawUri, 'Byte'); q.make(); return true; } catch (e) { q = null; return false; } });
             if (!q) throw new Error('link quá dài');
             var m = q.getModuleCount(), k = Math.max(4, Math.ceil(900 / (m + 8))), s = (m + 8) * k, cv = $('ad-qr-canvas'), g = cv.getContext('2d');
-            cv.width = cv.height = s; g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); g.fillStyle = '#000';
+            cv.modules = m + 8; cv.width = cv.height = s; g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); g.fillStyle = '#000';
             for (var y = 0; y < m; y++) for (var x = 0; x < m; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * k, (y + 4) * k, k, k);
         } catch (e) { showToast('Không tạo được mã QR: ' + (e && e.message || e), 'error'); return; }
         $('ad-qr-name').textContent = n.name || n.address;
+        $('ad-qr-save').onclick = function () { savePic(n, cv); };
         $('ad-qr-copy').onclick = async function () {
             try { await navigator.clipboard.writeText(n.rawUri); showToast('Đã sao chép link', 'success'); } catch (e) { showToast('Không sao chép được', 'error'); }
         };
         $('ad-qr').style.display = 'flex';
     };
+
+    // Ảnh tải về: khung có tên máy chủ và hướng dẫn, để gửi cho người khác là hiểu ngay
+    function card(name, qr) {
+        var W = 1080, H = 1440, c = document.createElement('canvas'), g = c.getContext('2d'), font = getComputedStyle(document.body).fontFamily;
+        c.width = W; c.height = H;
+        function round(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+        function text(t, y, size, weight, color, max) {
+            g.font = weight + ' ' + size + 'px ' + font; g.fillStyle = color; g.textAlign = 'center';
+            if (g.measureText(t).width > max) { while (t && g.measureText(t + '…').width > max) t = t.slice(0, -1); t += '…'; }
+            g.fillText(t, W / 2, y);
+        }
+        var bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0ea5e9'); bg.addColorStop(.5, '#4f5be8'); bg.addColorStop(1, '#7c3aed');
+        g.fillStyle = bg; g.fillRect(0, 0, W, H);
+        text('VPN by Anh Du', 138, 64, 800, '#fff', 900);
+        g.fillStyle = '#fff'; round(110, 200, 860, 1000, 64); g.fill();
+        var k = Math.max(1, Math.floor(760 / qr.modules)), s = k * qr.modules;     // số nguyên lần để nét không nhòe
+        g.imageSmoothingEnabled = false; g.drawImage(qr, 540 - s / 2, 625 - s / 2, s, s); g.imageSmoothingEnabled = true;
+        text(name, 1112, 46, 700, '#111a35', 760);
+        text('Mở app, vào Máy chủ, bấm Quét mã QR', 1284, 42, 600, '#fff', 960);
+        text('Mã riêng, không đăng công khai', 1348, 36, 400, 'rgba(255,255,255,.88)', 960);
+        return c;
+    }
+    window.adQrCard = card;
+    function savePic(n, qr) {
+        var name = n.name || n.address, url = card(name, qr).toDataURL('image/png'), b = $('ad-qr-save');
+        var file = 'VPN-QR-' + (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'may-chu');
+        if (window.ksu && typeof ksu.saveImage === 'function') {
+            b.disabled = true;
+            window.adQrSaved = function (code) {
+                b.disabled = false;
+                if (code === 0) showToast('Đã lưu vào Thư viện ảnh, mục VPN by Anh Du', 'success');
+                else if (code === 2) showToast('Cho phép lưu ảnh rồi bấm Tải ảnh QR lần nữa', 'info');
+                else showToast('Không lưu được ảnh', 'error');
+            };
+            ksu.saveImage(file, url.split(',')[1], 'adQrSaved');
+        } else {
+            var a = document.createElement('a'); a.href = url; a.download = file + '.png'; document.body.append(a); a.click(); a.remove();
+        }
+    }
 
     function init() {
         $('ad-scan-x').onclick = close;

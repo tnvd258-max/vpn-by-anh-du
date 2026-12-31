@@ -23,6 +23,19 @@
         while (ks.length > KEEP_DAYS) delete store.days[ks.shift()];
         try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage full */ }
     }
+    // cho bản lưu tài khoản (acct.js): gộp theo ngày, lấy số lớn hơn nên không cộng trùng
+    window.adUsage = {
+        get: function () { return JSON.parse(JSON.stringify(store.days)); },
+        merge: function (days) {
+            if (!days || typeof days !== 'object') return;
+            Object.keys(days).forEach(function (k) {
+                var v = days[k], c = store.days[k];
+                if (!/^\d{4}-\d\d-\d\d$/.test(k) || !v || !(v.d >= 0) || !(v.u >= 0)) return;
+                if (!c || v.d + v.u > c.d + c.u) store.days[k] = v;
+            });
+            save();
+        }
+    };
     // rx = down, tx = up. Android adds up everything that ever crossed "tun0" since the phone booted, other VPN apps
     // included, so the first reading (ever, and after each connect seen here) is only a starting point, never usage.
     var offSeen = false, rebase = false;

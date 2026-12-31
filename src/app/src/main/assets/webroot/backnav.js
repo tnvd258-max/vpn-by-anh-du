@@ -39,7 +39,8 @@
         'access-help-overlay': 'access-help-close',
         'color-picker-modal': 'cp-cancel',
         'ad-scan': 'ad-scan-x',
-        'ad-qr': 'ad-qr-x'
+        'ad-qr': 'ad-qr-x',
+        'ad-acc': 'ad-acc-x'
     };
     var OVERLAYS = Object.keys(CLOSE_FN).concat(Object.keys(CLOSE_BTN));   // loading-overlay is never dismissible
 

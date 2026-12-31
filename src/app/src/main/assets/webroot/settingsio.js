@@ -183,6 +183,19 @@
         $('sio-modal').style.display = 'block';
     }
     window.closeSettingsIoModal = function () { $('sio-modal').style.display = 'none'; state.parsed = null; };
+    // acct.js (account backup): every scope at once, without the dialog.
+    window.sioExportAll = function () { return buildExport(SCOPES.map(function (s) { return s.id; })); };
+    window.sioRestore = async function (text) {
+        var p = parseFile(text);
+        if (!p) return false;
+        state.parsed = p;
+        showLoading(t('sio_import_title'));
+        var r = await applyImport(p.have);
+        state.parsed = null;
+        try { sessionStorage.setItem(AFTER_KEY, JSON.stringify(r)); } catch (e) { /* storage blocked: no toast */ }
+        reloadPage();
+        return true;
+    };
     window.sioToggleAll = function (on) {
         $('sio-scopes').querySelectorAll('input:not(:disabled)').forEach(function (c) { c.checked = !!on; });
         syncButtons();
