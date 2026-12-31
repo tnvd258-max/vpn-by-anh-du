@@ -1,7 +1,7 @@
 id=magic_v2ray
 name=VPN by Anh Du
-version=v1.5
-versionCode=272
+version=v1.6
+versionCode=273
 author=HuskyDG @vincentng295
 description=A system-level transparent proxy routing engine using Xray-core
 debug=0
