@@ -24,6 +24,346 @@ index 9c97ca1..92f63e6 100644
              android:exported="true" />
  
          <!-- Share proxy without Shizuku: the app_process helper (HotspotMain) delivers its Binder here.
+diff --git a/app/src/main/assets/webroot/anhdu.js b/app/src/main/assets/webroot/anhdu.js
+new file mode 100644
+index 0000000..17f4457
+--- /dev/null
++++ b/app/src/main/assets/webroot/anhdu.js
+@@ -0,0 +1,334 @@
++// VPN by Anh Du: home screen (round power button, live speed, usage history).
++// Interface only: it calls the app's own toggleService / updateStatusDisplay and reads the counters the app exposes.
++(function () {
++    'use strict';
++    var $ = function (id) { return document.getElementById(id); };
++    var KEY = 'ad_usage_v1', KEEP_DAYS = 400;
++    var state = 'stopped', since = 0, pendingUntil = 0, hist = [], prev = null, busy = false, range = 7;
++
++    function dayKey(d) {
++        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
++    }
++    function bytes(n) {
++        if (!(n > 0)) return '0 B';
++        var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
++        while (n >= 1024 && i < 4) { n /= 1024; i++; }
++        return (i === 0 ? Math.round(n) : n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2)) + ' ' + u[i];
++    }
++    var store = { days: {}, base: null };
++    try { var o = JSON.parse(localStorage.getItem(KEY)); if (o && o.days) store = { days: o.days, base: o.base || null }; } catch (e) { /* first run */ }
++    function save() {
++        var ks = Object.keys(store.days).sort();
++        while (ks.length > KEEP_DAYS) delete store.days[ks.shift()];
++        try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage full */ }
++    }
++    // rx = down, tx = up; the counters restart from 0 with every new tunnel
++    function record(rx, tx) {
++        var now = Date.now(), b = store.base;
++        var same = b && rx >= b.rx && tx >= b.tx;
++        var dr = same ? rx - b.rx : rx, dt = same ? tx - b.tx : tx;
++        if (dr || dt) {
++            var from = same ? Math.max(b.t, now - 7 * 864e5) : now - 1, span = Math.max(1, now - from), t = from;
++            while (t < now) {
++                var d = new Date(t), next = Math.min(now, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime());
++                var k = dayKey(d), v = store.days[k] || (store.days[k] = { d: 0, u: 0 });
++                var f = (next - t) / span, h = d.getHours();
++                v.d += dr * f; v.u += dt * f;
++                v.h = v.h || {}; v.h[h] = (v.h[h] || 0) + (dr + dt) * f;
++                t = next;
++            }
++        }
++        store.base = { rx: rx, tx: tx, t: now };
++        save();
++    }
++
++    function readCounters(cb) {
++        if (MV_NONROOT) {
++            var j = null;
++            try { j = JSON.parse(window.ksu.trafficStats()); } catch (e) { /* host without counters */ }
++            cb(j && j.rx >= 0 && j.tx >= 0 && j.iface ? j : null);
++            return;
++        }
++        var p = '/sys/class/net/' + TMON_IFACE + '/statistics/';
++        execShell('cat ' + p + 'rx_bytes ' + p + 'tx_bytes 2>/dev/null', function (out) {
++            var a = String(out || '').trim().split(/\s+/).map(Number);
++            cb(a.length === 2 && a[0] >= 0 && a[1] >= 0 ? { rx: a[0], tx: a[1] } : null);
++        });
++    }
++
++    function tab() { var e = document.querySelector('.tab-content.active'); return e ? e.id : ''; }
++    function onHome() { return !document.hidden && (tab() === 'tab-dashboard' || tab() === 'tab-stats'); }
++    function poll() {
++        if (busy || !onHome()) return;
++        if (state !== 'running') { if (prev || hist.length) { prev = null; hist = []; speed(0, 0); drawLive(); } return; }
++        busy = true;
++        readCounters(function (c) {
++            busy = false;
++            if (!c) return;
++            var now = Date.now();
++            record(c.rx, c.tx);
++            if (prev && now - prev.t < 5000 && c.rx >= prev.rx && c.tx >= prev.tx) {
++                var s = Math.max(0.2, (now - prev.t) / 1000), v = { d: (c.rx - prev.rx) / s, u: (c.tx - prev.tx) / s };
++                hist.push(v); if (hist.length > 60) hist.shift();
++                speed(v.d, v.u);
++            }
++            prev = { rx: c.rx, tx: c.tx, t: now };
++            drawLive(); usage(); clock();
++        });
++    }
++    function speed(d, u) { $('ad-down').textContent = bytes(d) + '/s'; $('ad-up').textContent = bytes(u) + '/s'; }
++
++    function drawLive() {
++        var svg = $('ad-live'), max = 1024;
++        hist.forEach(function (h) { max = Math.max(max, h.d, h.u); });
++        function path(k) {
++            return hist.map(function (h, i) { return (i ? 'L' : 'M') + (300 - (hist.length - 1 - i) * 300 / 59).toFixed(1) + ',' + (76 - h[k] / max * 68).toFixed(1); }).join(' ');
++        }
++        var x0 = (300 - (hist.length - 1) * 300 / 59).toFixed(1), many = hist.length > 1;
++        $('ad-live-area').setAttribute('d', many ? path('d') + ' L300,80 L' + x0 + ',80 Z' : '');
++        $('ad-live-down').setAttribute('d', many ? path('d') : 'M0,76 L300,76');
++        $('ad-live-up').setAttribute('d', many ? path('u') : '');
++        svg.classList.toggle('idle', !many);
++    }
++
++    function bars(box, list, pick, sparse) {
++        var max = 1; list.forEach(function (x) { max = Math.max(max, x.sum); });
++        box.textContent = ''; box.className = 'ad-bars' + (list.length > 10 ? ' n30' : '');
++        list.forEach(function (x, n) {
++            var col = document.createElement('button'), bar = document.createElement('i'), lab = document.createElement('span');
++            col.type = 'button'; col.className = 'ad-col' + (x.now ? ' today' : '');
++            bar.style.height = (x.sum ? Math.max(3, x.sum / max * 100) : 1.5) + '%';
++            lab.textContent = !sparse || n % sparse === 0 ? x.short : '';
++            col.setAttribute('aria-label', x.name + ': ' + bytes(x.sum));
++            col.onclick = function () { pick.textContent = x.name + ': ' + bytes(x.sum) + (x.d != null ? '  (↓ ' + bytes(x.d) + '  ↑ ' + bytes(x.u) + ')' : ''); };
++            col.append(bar, lab); box.append(col);
++        });
++    }
++    function dayItem(d, today) {
++        var v = store.days[dayKey(d)] || { d: 0, u: 0 }, name = d.getDate() + '/' + (d.getMonth() + 1);
++        return { name: name, short: today ? 'Nay' : name, now: today, d: v.d, u: v.u, sum: v.d + v.u };
++    }
++    function lastDays(n) {
++        var now = new Date(), a = [];
++        for (var i = n - 1; i >= 0; i--) a.push(dayItem(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), i === 0));
++        return a;
++    }
++    function usage() {
++        var now = new Date(), month = dayKey(now).slice(0, 7), td = store.days[dayKey(now)] || { d: 0, u: 0 }, m = 0;
++        Object.keys(store.days).forEach(function (k) { if (k.slice(0, 7) === month) m += store.days[k].d + store.days[k].u; });
++        $('ad-today').textContent = bytes(td.d + td.u);
++        $('ad-month').textContent = bytes(m);
++        bars($('ad-bars'), lastDays(range), $('ad-pick'), range === 30 ? 5 : 0);
++        if (tab() === 'tab-stats') stats();
++    }
++
++    // ---- Thống kê
++    var period = 'day';
++    window.adPeriod = function (p) {
++        period = p; $('ad-st-pick').textContent = 'Chạm vào cột để xem chi tiết';
++        ['day', 'week', 'month'].forEach(function (x) { $('ad-p-' + x).classList.toggle('active', x === p); });
++        stats();
++    };
++    function stats() {
++        var now = new Date(), list = [], d = 0, u = 0, i, sparse = 0;
++        if (period === 'day') {
++            var v = store.days[dayKey(now)] || { d: 0, u: 0 }; d = v.d; u = v.u; sparse = 4;
++            for (i = 0; i < 24; i++) list.push({ name: i + 'h - ' + (i + 1) + 'h', short: i + 'h', now: i === now.getHours(), sum: (v.h && v.h[i]) || 0 });
++        } else {
++            var start = period === 'week' ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7) : new Date(now.getFullYear(), now.getMonth(), 1);
++            var n = period === 'week' ? 7 : new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
++            for (i = 0; i < n; i++) {
++                var x = dayItem(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), false);
++                x.now = x.name === now.getDate() + '/' + (now.getMonth() + 1);
++                x.short = period === 'week' ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][i] : String(i + 1);
++                d += x.d; u += x.u; list.push(x);
++            }
++            sparse = period === 'month' ? 5 : 0;
++        }
++        var sum = d + u;
++        $('ad-st-total').textContent = bytes(sum); $('ad-st-down').textContent = bytes(d); $('ad-st-up').textContent = bytes(u);
++        $('ad-st-fill').style.width = (sum ? d / sum * 100 : 0) + '%'; $('ad-st-meter').classList.toggle('empty', !sum);
++        $('ad-st-empty').hidden = sum > 0; $('ad-st-chart').hidden = !sum;
++        bars($('ad-st-bars'), list, $('ad-st-pick'), sparse);
++        info();
++    }
++    function curNode() {
++        if (!activeConfig) return null;
++        var i = activeConfig.indexOf(':'), c = profiles[activeConfig.slice(0, i)];
++        return c && c.nodes ? c.nodes.find(function (n) { return n.id === activeConfig.slice(i + 1); }) : null;
++    }
++    function info() {
++        var n = curNode();
++        $('ad-st-time').textContent = $('ad-time').textContent || 'Chưa kết nối';
++        $('ad-st-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn';
++        $('ad-st-proto').textContent = n ? (n.protocol || '').toUpperCase() : '—';
++    }
++
++    // ---- Máy chủ
++    var group = '', filter = 'all';
++    function nodeCount() { return Object.keys(profiles).reduce(function (a, c) { return a + ((profiles[c].nodes || []).length); }, 0); }
++    function ms(r) { var m = r && /(\d+)\s*ms/i.exec(r.text); return m ? +m[1] : null; }
++    function servers() {
++        var box = $('ad-sv-list'); if (!box) return;
++        var cats = Object.keys(profiles), q = $('ad-sv-q').value.trim().toLowerCase();
++        if (group && cats.indexOf(group) < 0) group = '';
++        $('ad-sv-sub').textContent = (state === 'running' ? 'Đã kết nối' : 'Chưa kết nối') + ' · ' + nodeCount() + ' máy chủ';
++        var seg = $('ad-sv-groups'); seg.textContent = ''; seg.hidden = cats.length < 2;
++        [''].concat(cats).forEach(function (c) {
++            var b = document.createElement('button'); b.type = 'button'; b.textContent = c || 'Tất cả nhóm'; b.className = c === group ? 'active' : '';
++            b.onclick = function () { group = c; servers(); }; seg.append(b);
++        });
++        ['all', 'fast', 'none'].forEach(function (f) { $('ad-f-' + f).classList.toggle('active', f === filter); });
++        box.textContent = '';
++        cats.forEach(function (c) {
++            if (group && c !== group) return;
++            (profiles[c].nodes || []).forEach(function (n) {
++                var r = _probeResults.get(_pingKey(c, n.id)), v = ms(r);
++                if (q && (n.name + ' ' + n.address).toLowerCase().indexOf(q) < 0) return;
++                if (filter === 'fast' && !(v !== null && v <= 150)) return;
++                if (filter === 'none' && v !== null) return;
++                var sel = activeConfig === c + ':' + n.id, b = document.createElement('button'), t = document.createElement('span'), nm = document.createElement('b'), mt = document.createElement('small'), p = document.createElement('em');
++                b.type = 'button'; b.className = 'ad-node-card' + (sel ? ' sel' : ''); b.setAttribute('aria-pressed', sel);
++                if (!_isGroupNode(n)) b.append(_mkFlagImg(n));
++                nm.textContent = n.name || n.address;
++                mt.textContent = (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + n.address);
++                t.append(nm, mt);
++                p.textContent = r ? r.text : '— ms'; if (r) p.style.color = r.color;
++                b.append(t, p);
++                if (sel) { var k = document.createElement('i'); k.textContent = '✓'; b.append(k); }
++                b.onclick = function () { if (!sel) selectNode(c, n.id); };
++                box.append(b);
++            });
++        });
++        if (!box.childNodes.length) {
++            var e = document.createElement('p'); e.className = 'ad-none';
++            e.textContent = nodeCount() ? 'Không có máy chủ nào khớp bộ lọc.' : 'Chưa có máy chủ. Sao chép link VPN rồi bấm dấu + để thêm.';
++            box.append(e);
++        }
++    }
++    window.adFilter = function (f) { filter = f; servers(); };
++    window.adSearch = servers;
++    window.adPingAll = function () {
++        var c = Object.keys(profiles).filter(function (x) { return (!group || x === group) && (profiles[x].nodes || []).length; });
++        if (!c.length) return showToast('Chưa có máy chủ để kiểm tra', 'error');
++        c.forEach(function (x) { runCategoryTest(null, x, 'tcp'); });
++    };
++    window.adUpdateSubs = function () {
++        var c = Object.keys(profiles).filter(function (x) { return (!group || x === group) && profiles[x].url; });
++        if (!c.length) return showToast('Chưa có nhóm nào dùng link đăng ký', 'info');
++        c.forEach(reloadCategory);
++    };
++    var oldRender = window.renderProfiles, oldPing = window._setPingResult, svTimer = 0;
++    function later() { clearTimeout(svTimer); svTimer = setTimeout(servers, 60); }
++    window.renderProfiles = function () { var r = oldRender.apply(this, arguments); later(); paint(); return r; };
++    window._setPingResult = function () { var r = oldPing.apply(this, arguments); later(); return r; };
++
++    // ---- điều hướng
++    var MAIN = { 'tab-dashboard': 1, 'tab-servers': 1, 'tab-stats': 1, 'tab-share': 1, 'tab-me': 1 };
++    var oldSwitch = window._switchTabNow;
++    window._switchTabNow = function (id) {
++        var r = oldSwitch.apply(this, arguments);
++        var on = MAIN[id] ? id : id === 'tab-proxyinfo' ? 'tab-dashboard' : 'tab-me';
++        document.querySelectorAll('.ad-nav button').forEach(function (b) {
++            var a = b.dataset.tab === on; b.classList.toggle('active', a);
++            if (a) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
++        });
++        document.body.classList.toggle('ad-home-on', id === 'tab-dashboard');
++        $('ad-back').hidden = !!MAIN[id] || id === 'tab-proxyinfo';
++        window.scrollTo(0, 0);
++        if (id === 'tab-stats') stats();
++        if (id === 'tab-servers') servers();
++        if (id === 'tab-share') share();
++        return r;
++    };
++    function share() {
++        var box = $('shizuku-share-box');
++        $('ad-share-none').hidden = !!box && box.style.display !== 'none';
++        $('ad-share-tether').hidden = MV_NONROOT;
++    }
++    window.adOpen = function (id, target) {
++        switchTab(id);
++        if (target) setTimeout(function () { var e = $(target); if (e) e.closest('.settings-group-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
++    };
++
++    function clock() {
++        var el = $('ad-time');
++        if (state !== 'running' || !since) { el.textContent = ''; return; }
++        var s = Math.floor((Date.now() - since) / 1000), p = function (n) { return String(n).padStart(2, '0'); };
++        el.textContent = p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
++    }
++    function paint() {
++        var wait = Date.now() < pendingUntil, on = state === 'running';
++        var b = $('ad-power');
++        b.className = 'ad-power ' + (wait ? 'wait' : on ? 'on' : 'off');
++        b.setAttribute('aria-pressed', on ? 'true' : 'false');
++        b.setAttribute('aria-label', on ? 'Tắt VPN' : 'Bật VPN');
++        $('ad-state').textContent = wait ? 'Đang xử lý…' : on ? 'Đã kết nối' : 'Chưa kết nối';
++        var n = curNode();
++        $('ad-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn máy chủ';
++        $('ad-node-meta').textContent = n ? 'Máy chủ hiện tại · ' + (n.protocol || '').toUpperCase() : 'Bấm để thêm hoặc chọn';
++        clock(); info();
++    }
++
++    // follow the app's own status checks instead of running a second one
++    var orig = window.updateStatusDisplay;
++    window.updateStatusDisplay = function (done) {
++        orig(function (s, errno) {
++            var on = errno === 0;
++            if (on && state !== 'running') { since = +localStorage.getItem('ad_since') || Date.now(); localStorage.setItem('ad_since', since); }
++            if (!on) { since = 0; localStorage.removeItem('ad_since'); }
++            state = on ? 'running' : 'stopped';
++            if (pendingUntil && (want === null || on === want)) pendingUntil = 0;
++            paint();
++            if (typeof done === 'function') done(s, errno);
++        });
++    };
++    var want = null;
++    function press() {
++        if (Date.now() < pendingUntil) return;
++        if (state !== 'running' && !activeConfig && !advSettings.proMode) {
++            showToast('Hãy thêm và chọn một link VPN trước', 'error');
++            switchTab('tab-servers');
++            return;
++        }
++        want = state !== 'running';
++        pendingUntil = Date.now() + 15000;
++        paint();
++        setTimeout(paint, 15100);
++        toggleService(want ? 'start' : 'stop');
++    }
++    window.adAddLink = function () { importFromClipboard(); };
++    window.adRange = function (n) {
++        range = n;
++        $('ad-r7').classList.toggle('active', n === 7); $('ad-r30').classList.toggle('active', n === 30);
++        $('ad-pick').textContent = 'Chạm vào cột để xem chi tiết'; usage();
++    };
++
++    document.addEventListener('DOMContentLoaded', init);
++    if (document.readyState !== 'loading') init();
++    var ready = false;
++    function init() {
++        if (ready) return; ready = true;
++        $('ad-power').addEventListener('click', press);
++        // the language picker moves from the header to App settings
++        var lang = document.querySelector('.lang-switcher'), first = document.querySelector('#tab-appsettings .settings-group-box');
++        if (lang && first) {
++            var row = document.createElement('div'); row.className = 'setting-item-row';
++            var l = document.createElement('label'); l.textContent = 'Ngôn ngữ / Language'; l.htmlFor = 'lang-select';
++            row.append(l, lang); first.append(row);
++        }
++        // the sharing box lives in its own tab now; its ids and handlers stay the same
++        var sb = $('shizuku-share-box'); if (sb) $('ad-share-slot').append(sb);
++        document.body.classList.add('ad-home-on');
++        var nt = $('ad-notif'), kk = window.ksu;
++        if (kk && typeof kk.setNotifTraffic === 'function') {
++            try { nt.checked = !!kk.getNotifTraffic(); } catch (e) { /* keep off */ }
++            nt.onchange = function () { kk.setNotifTraffic(nt.checked); };
++        } else $('ad-notif-row').hidden = true;
++        if (!kk || typeof kk.openVpnSettings !== 'function' || !MV_NONROOT) $('ad-always').hidden = true;
++        servers(); paint(); usage(); drawLive();
++        setInterval(poll, 1000);
++        setInterval(function () { if (onHome()) paint(); }, 1000);
++    }
++    window.adDebug = { nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };
++})();
 diff --git a/app/src/main/assets/webroot/apple-touch-icon.png b/app/src/main/assets/webroot/apple-touch-icon.png
 index 8cc8e4dcdba3ad9b0148b14ad29cf43ce060b2a8..f39cf2eaa70e57516eeda4aedd00eb80d40f000b 100644
 GIT binary patch
@@ -3305,7 +3645,7 @@ index 1b5a590..3a6936b 100644
      ext_who_unknown: "یک منبع تأییدنشده",
      ext_details: "جزئیات",
 diff --git a/app/src/main/assets/webroot/index.html b/app/src/main/assets/webroot/index.html
-index a79e0a0..493f4c1 100644
+index a79e0a0..d198ad8 100644
 --- a/app/src/main/assets/webroot/index.html
 +++ b/app/src/main/assets/webroot/index.html
 @@ -3,7 +3,7 @@
@@ -3317,7 +3657,11 @@ index a79e0a0..493f4c1 100644
      <link rel="icon" type="image/svg+xml" href="favicon.svg">
      <link rel="icon" type="image/png" sizes="192x192" href="favicon.png">
      <link rel="apple-touch-icon" href="apple-touch-icon.png">
-@@ -15,7 +15,7 @@
+@@ -12,10 +12,11 @@
+ </head>
+ <body>
+     <div class="container">
++        <button type="button" id="ad-back" class="ad-back" onclick="switchTab('tab-me')" hidden>‹ Cài đặt</button>
          <header>
              <div class="header-top-row">
                  <div style="min-width: 0; flex: 1;">
@@ -3326,7 +3670,93 @@ index a79e0a0..493f4c1 100644
                  </div>
                  <div class="header-actions">
                  <div class="lang-switcher">
-@@ -580,7 +580,7 @@
+@@ -84,6 +85,44 @@
+                 </div>
+                 <button class="btn btn-stop" onclick="endExternalSession()" data-i18n="ext_btn_disconnect">Disconnect</button>
+             </div>
++            <section class="ad-home" id="ad-home">
++                <div class="ad-hero">
++                    <button type="button" id="ad-power" class="ad-power off" aria-pressed="false" aria-label="Bật VPN">
++                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.6 6.6a7.6 7.6 0 1 0 10.8 0"/></svg>
++                    </button>
++                    <p class="ad-state" id="ad-state" role="status">Chưa kết nối</p>
++                    <div class="ad-time" id="ad-time"></div>
++                </div>
++                <button type="button" class="ad-card ad-row ad-cur" onclick="switchTab('tab-servers')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/></svg></span><span class="ad-tx"><small id="ad-node-meta"></small><b id="ad-node"></b></span><span class="ad-chev" aria-hidden="true">›</span></button>
++                <div class="ad-card">
++                    <div class="ad-two">
++                        <div><span class="ad-lbl">↓ Tải xuống</span><strong class="ad-num d" id="ad-down">0 B/s</strong></div>
++                        <div><span class="ad-lbl">↑ Tải lên</span><strong class="ad-num u" id="ad-up">0 B/s</strong></div>
++                    </div>
++                    <svg class="ad-live idle" id="ad-live" viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Tốc độ trong 1 phút gần nhất"><path id="ad-live-area"/><path id="ad-live-down"/><path id="ad-live-up"/></svg>
++                </div>
++                <div class="ad-card">
++                    <div class="ad-head"><h3>Lưu lượng đã dùng</h3>
++                        <div class="ad-seg"><button type="button" id="ad-r7" class="active" onclick="adRange(7)">7 ngày</button><button type="button" id="ad-r30" onclick="adRange(30)">30 ngày</button></div>
++                    </div>
++                    <div class="ad-two">
++                        <div><span class="ad-lbl">Hôm nay</span><strong class="ad-num" id="ad-today">0 B</strong></div>
++                        <div><span class="ad-lbl">Tháng này</span><strong class="ad-num" id="ad-month">0 B</strong></div>
++                    </div>
++                    <div class="ad-bars" id="ad-bars"></div>
++                    <p class="ad-pick" id="ad-pick">Chạm vào cột để xem chi tiết</p>
++                </div>
++            </section>
++        </div>
++
++        <div id="tab-servers" class="tab-content">
++            <div class="ad-title"><div><h2>Máy chủ</h2><p id="ad-sv-sub"></p></div><button type="button" class="ad-round" id="ad-add" onclick="adAddLink()" aria-label="Dán link VPN" title="Dán link VPN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
++            <input type="search" class="ad-search" id="ad-sv-q" placeholder="Tìm theo tên hoặc địa chỉ" aria-label="Tìm máy chủ" oninput="adSearch()">
++            <div class="ad-actions"><button type="button" onclick="adPingAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Kiểm tra ping</button><button type="button" onclick="adUpdateSubs()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.500-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.500 4L20 15M20 20v-5h-5"/></svg>Cập nhật sub</button></div>
++            <div class="ad-chips scroll" id="ad-sv-groups"></div>
++            <div class="ad-chips"><button type="button" id="ad-f-all" onclick="adFilter('all')">Tất cả</button><button type="button" id="ad-f-fast" onclick="adFilter('fast')">Nhanh</button><button type="button" id="ad-f-none" onclick="adFilter('none')">Chưa đo</button></div>
++            <div class="ad-list" id="ad-sv-list"></div>
++            <details class="ad-more"><summary>Quản lý nhóm và link</summary>
+             <div class="dash-head">
+                 <h3 id="dash-title" class="dash-title" data-i18n="categories_title">Connection categories</h3>
+                 <div class="dash-more">
+@@ -153,6 +192,40 @@
+             <section class="profiles-section" id="profiles-section">
+                 <div id="profiles-container"></div>
+             </section>
++            </details>
++        </div>
++
++        <div id="tab-stats" class="tab-content">
++            <div class="ad-title"><div><h2>Thống kê</h2><p>Dữ liệu đã dùng qua VPN trên máy này</p></div></div>
++            <div class="ad-seg wide"><button type="button" id="ad-p-day" class="active" onclick="adPeriod('day')">Hôm nay</button><button type="button" id="ad-p-week" onclick="adPeriod('week')">Tuần này</button><button type="button" id="ad-p-month" onclick="adPeriod('month')">Tháng này</button></div>
++            <div class="ad-home">
++                <div class="ad-card">
++                    <span class="ad-lbl">Lưu lượng trong kỳ</span><strong class="ad-big" id="ad-st-total">0 B</strong>
++                    <div class="ad-meter empty" id="ad-st-meter"><i id="ad-st-fill"></i></div>
++                    <div class="ad-two"><div><span class="ad-lbl"><i class="ad-dot d"></i>Tải về</span><strong class="ad-num" id="ad-st-down">0 B</strong></div><div><span class="ad-lbl"><i class="ad-dot u"></i>Tải lên</span><strong class="ad-num" id="ad-st-up">0 B</strong></div></div>
++                </div>
++                <div class="ad-card" id="ad-st-chart" hidden><div class="ad-bars" id="ad-st-bars"></div><p class="ad-pick" id="ad-st-pick">Chạm vào cột để xem chi tiết</p></div>
++                <div class="ad-card ad-none" id="ad-st-empty">Chưa có dữ liệu trong kỳ này. Số liệu xuất hiện sau khi bật VPN và dùng mạng.</div>
++                <div class="ad-card ad-kv"><div><span>Thời gian kết nối</span><b id="ad-st-time"></b></div><div><span>Máy chủ</span><b id="ad-st-node"></b></div><div><span>Giao thức</span><b id="ad-st-proto"></b></div><button type="button" onclick="openProxyInfo()"><span>IP và độ trễ</span><b>Kiểm tra ›</b></button></div>
++            </div>
++        </div>
++
++        <div id="tab-share" class="tab-content">
++            <div class="ad-title"><div><h2>Phát mạng</h2><p>Chia sẻ VPN của máy này cho thiết bị khác</p></div></div>
++            <div id="ad-share-slot"></div>
++            <div class="ad-card ad-none" id="ad-share-none" hidden>Máy này chưa hỗ trợ phát wifi qua VPN. Có thể dùng cách chia sẻ bằng proxy bên dưới.</div>
++            <div class="ad-card ad-rows"><button type="button" class="ad-row" id="ad-share-tether" onclick="adOpen('tab-network','set-allowtether')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.4a3 3 0 0 1 4 0M12 20h.01"/></svg></span><span class="ad-tx"><b>Phát wifi khi máy đã root</b><small>Cho thiết bị nối hotspot đi qua VPN</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-settings','set-exposesocks')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span class="ad-tx"><b>Chia sẻ bằng proxy</b><small>Thiết bị cùng wifi tự nhập địa chỉ và cổng</small></span><span class="ad-chev" aria-hidden="true">›</span></button></div>
++        </div>
++
++        <div id="tab-me" class="tab-content">
++            <div class="ad-title"><div><h2>Cài đặt</h2><p>Kết nối, theo dõi và tùy chọn của app</p></div></div>
++            <div class="ad-card ad-rows"><label class="ad-row" id="ad-notif-row"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21h4"/></svg></span><span class="ad-tx"><b>Hiện tốc độ trên thông báo</b><small>Xem tốc độ khi đang kết nối</small></span><input type="checkbox" id="ad-notif" class="ad-sw"></label><button type="button" class="ad-row" id="ad-always" onclick="ksu.openVpnSettings()"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="ad-tx"><b>Luôn bật VPN</b><small>Mở cài đặt VPN của Android để tự kết nối lại</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-network')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span class="ad-tx"><b>Thiết lập mạng</b><small>Wifi hay 4G/5G, IPv6, bỏ qua mạng nội bộ</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-exclude')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span><span class="ad-tx"><b>Ứng dụng riêng</b><small>Chọn app đi qua hoặc bỏ qua VPN</small></span><span class="ad-chev" aria-hidden="true">›</span></button></div>
++            <h3 class="ad-sec">Nâng cao</h3>
++            <div class="ad-card ad-rows"><button type="button" class="ad-row" onclick="adOpen('tab-routing')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M8.4 18H14a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h5.6" transform="translate(0 1)"/></svg></span><span class="ad-tx"><b>Định tuyến</b><small>Luật định tuyến, GeoIP và GeoSite</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-hosts')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span><span class="ad-tx"><b>Hosts tùy chỉnh</b><small>Gán tên miền vào địa chỉ IP</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-settings')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></span><span class="ad-tx"><b>Thiết lập lưu lượng</b><small>DNS, phân mảnh, MTU, proxy trong mạng LAN</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-access')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></span><span class="ad-tx"><b>Quyền truy cập</b><small>App khác được phép điều khiển VPN</small></span><span class="ad-chev" aria-hidden="true">›</span></button></div>
++            <h3 class="ad-sec">Theo dõi</h3>
++            <div class="ad-card ad-rows"><button type="button" class="ad-row" onclick="adOpen('tab-latency')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span><span class="ad-tx"><b>Độ trễ mạng</b><small>Biểu đồ độ trễ theo thời gian</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-traffic')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg></span><span class="ad-tx"><b>Giám sát lưu lượng</b><small>Tốc độ đường hầm và từng thiết bị</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-log')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="ad-tx"><b>Nhật ký</b><small>Log của nhân Xray</small></span><span class="ad-chev" aria-hidden="true">›</span></button></div>
++            <h3 class="ad-sec">Ứng dụng</h3>
++            <div class="ad-card ad-rows"><button type="button" class="ad-row" onclick="adOpen('tab-appsettings')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2-1 1.6-2-.6-1.600.4-3 2-3H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z"/></svg></span><span class="ad-tx"><b>Giao diện và sao lưu</b><small>Sáng tối, màu, ngôn ngữ, xuất nhập thiết lập</small></span><span class="ad-chev" aria-hidden="true">›</span></button><button type="button" class="ad-row" onclick="adOpen('tab-about')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg></span><span class="ad-tx"><b>Giới thiệu</b><small>Phiên bản, tác giả gốc và giấy phép</small></span><span class="ad-chev" aria-hidden="true">›</span></button></div>
+         </div>
+ 
+         <div id="tab-settings" class="tab-content">
+@@ -580,7 +653,7 @@
                      <h3 data-i18n="access_title">Access permissions</h3>
                      <button type="button" class="access-help-btn" onclick="openAccessHelp()" data-i18n-aria="access_howto_title" aria-label="How apps connect">?</button>
                  </div>
@@ -3335,7 +3765,7 @@ index a79e0a0..493f4c1 100644
  
                  <div id="access-session-box" class="settings-group-box ext-session-box" style="display:none;">
                      <div class="ext-banner-text">
-@@ -826,7 +826,7 @@
+@@ -826,7 +899,7 @@
                  <div class="settings-group-box" id="vpn-always-box" style="display:none;">
                      <h4 data-i18n="grp_always_on">Always-on VPN</h4>
                      <div class="setting-item-row">
@@ -3344,7 +3774,7 @@ index a79e0a0..493f4c1 100644
                          <button type="button" class="btn btn-secondary" id="btn-vpn-always" data-i18n="btn_open_vpn_settings">Open VPN settings</button>
                      </div>
                  </div>
-@@ -909,10 +909,11 @@
+@@ -909,10 +982,11 @@
          <div id="tab-about" class="tab-content">
              <section class="settings-form-panel about-panel">
                  <div class="settings-group-box about-hero">
@@ -3358,6 +3788,22 @@ index a79e0a0..493f4c1 100644
                  </div>
  
                  <div class="settings-group-box">
+@@ -1175,6 +1249,7 @@
+             </section>
+         </div>
+     </div>
++    <nav class="ad-nav" aria-label="Điều hướng chính"><button type="button" data-tab="tab-dashboard" class="active" aria-current="page" onclick="switchTab('tab-dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Trang chủ</span></button><button type="button" data-tab="tab-servers" onclick="switchTab('tab-servers')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/></svg><span>Máy chủ</span></button><button type="button" data-tab="tab-stats" onclick="switchTab('tab-stats')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span>Thống kê</span></button><button type="button" data-tab="tab-share" onclick="switchTab('tab-share')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.4a3 3 0 0 1 4 0M12 20h.01"/></svg><span>Phát mạng</span></button><button type="button" data-tab="tab-me" onclick="switchTab('tab-me')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>Cài đặt</span></button></nav>
+     <script src="native-shim.js"></script>
+     <script src="helper.js"></script>
+     <script src="i18n.js"></script>
+@@ -1188,6 +1263,7 @@
+     <script src="exportlogs.js"></script>
+     <script src="settingsio.js"></script>
+     <script src="geoassets.js"></script>
++    <script src="anhdu.js"></script>
+     <script src="backnav.js"></script>
+     <div id="toast-container" class="toast-container"></div>
+ 
 diff --git a/app/src/main/assets/webroot/login.html b/app/src/main/assets/webroot/login.html
 index c1df6e6..19b6474 100644
 --- a/app/src/main/assets/webroot/login.html
@@ -3381,10 +3827,10 @@ index c1df6e6..19b6474 100644
          <label for="user" id="l-user">User name</label>
          <input id="user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" autofocus>
 diff --git a/app/src/main/assets/webroot/style.css b/app/src/main/assets/webroot/style.css
-index 3324ec5..7b8a47d 100644
+index 3324ec5..e3d6fa8 100644
 --- a/app/src/main/assets/webroot/style.css
 +++ b/app/src/main/assets/webroot/style.css
-@@ -3884,3 +3884,40 @@ html.has-bg .view-head {
+@@ -3884,3 +3884,134 @@ html.has-bg .view-head {
  }
  .view-head-actions { display: flex; align-items: center; gap: 12px; flex: none; }
  .view-head-save:disabled { opacity: .4; cursor: not-allowed; }
@@ -3425,6 +3871,100 @@ index 3324ec5..7b8a47d 100644
 +}
 +.btn-start, .btn-stop,
 +:root[data-theme="light"] .btn-start, :root[data-theme="light"] .btn-stop { border-radius: 16px; padding: 12px 16px; font-weight: 700; }
++
++/* ---- home screen: power button, live speed, usage ---- */
++.header-control-actions, header .header-top-row:nth-of-type(2) { display: none !important; }
++header .header-top-row { margin-bottom: 0; }
++.ad-home { display: grid; gap: 12px; margin-bottom: 22px; }
++.ad-card { background: var(--ad-card); border: 1px solid var(--ad-line); border-radius: 26px; padding: 18px; min-width: 0; }
++.ad-hero { display: flex; flex-direction: column; align-items: center; padding: 14px 0 6px; }
++.ad-power { width: 172px; height: 172px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; position: relative; color: #7c86a8;
++    background: var(--ad-solid); box-shadow: 0 0 0 1px var(--ad-line), 0 18px 40px rgba(40,50,110,.16); transition: background .3s, color .3s, transform .12s; -webkit-tap-highlight-color: transparent; }
++.ad-power:active { transform: scale(.96); }
++.ad-power:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 14px; }
++.ad-power svg { width: 66px; height: 66px; }
++.ad-power::before { content: ''; position: absolute; inset: -13px; border-radius: 50%; border: 3px solid var(--ad-line); }
++.ad-power.on { color: #fff; background: linear-gradient(140deg, #0ea5e9, #7c3aed); box-shadow: 0 20px 46px rgba(99,72,230,.42); }
++.ad-power.on::before { border-color: rgba(110,90,240,.45); }
++.ad-power.wait { color: var(--md-primary); }
++.ad-power.wait::before { border-top-color: var(--md-primary); animation: spin 1s linear infinite; }
++.ad-state { margin: 28px 0 0; font-size: 20px; font-weight: 700; }
++.ad-node { border: 0; background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; padding: 8px 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
++.ad-time { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); min-height: 21px; }
++.ad-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
++.ad-lbl { font-size: 12px; color: var(--md-on-surface-variant); }
++.ad-num { display: block; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
++.ad-num.d { color: #0277b5; } .ad-num.u { color: #7c3aed; }
++:root[data-theme="dark"] .ad-num.d { color: #38bdf8; } :root[data-theme="dark"] .ad-num.u { color: #c084fc; }
++.ad-live { display: block; width: calc(100% + 36px); height: 80px; margin: 10px -18px -18px; border-radius: 0 0 25px 25px; }
++.ad-live path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
++#ad-live-down { stroke: #0ea5e9; } #ad-live-up { stroke: #a855f7; } .ad-live #ad-live-area { fill: rgba(14,165,233,.16); }
++.ad-live.idle #ad-live-down { stroke: var(--ad-line); }
++.ad-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
++.ad-head h3 { margin: 0; font-size: 16px; }
++.ad-seg { display: flex; padding: 3px; border-radius: 99px; background: var(--ad-line); }
++.ad-seg button { border: 0; background: none; color: var(--md-on-surface); font: inherit; font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 99px; cursor: pointer; }
++.ad-seg button.active { background: var(--ad-solid); }
++.ad-bars { display: flex; align-items: stretch; height: 150px; gap: 8px; margin-top: 16px; }
++.ad-bars.n30 { gap: 2px; }
++.ad-col { flex: 1 1 0; min-width: 0; border: 0; background: none; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer; color: var(--md-on-surface-variant); font: inherit; }
++.ad-col i { display: block; width: 100%; max-width: 30px; margin: 0 auto; border-radius: 7px 7px 3px 3px; background: linear-gradient(180deg, #38a9e8, #7f8cf5); opacity: .6; }
++.n30 .ad-col i { border-radius: 3px 3px 1px 1px; }
++.ad-col.today i { opacity: 1; background: linear-gradient(180deg, #0ea5e9, #7c3aed); }
++.ad-col span { font-size: 11px; height: 22px; line-height: 26px; white-space: nowrap; overflow: visible; display: block; text-align: center; }
++.n30 .ad-col span { width: 0; margin: 0 auto; display: flex; justify-content: center; }
++.ad-col.today span { font-weight: 700; color: var(--md-on-surface); }
++.ad-pick { margin: 10px 0 0; font-size: 13px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
++.ad-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
++.ad-actions button { border: 1px solid var(--ad-line); background: var(--ad-card); color: var(--md-on-surface); border-radius: 18px; padding: 15px 12px; font: inherit; font-weight: 600; cursor: pointer; }
++@media (prefers-reduced-motion: reduce) { .ad-power, .ad-power.wait::before { transition: none; animation-duration: 3s; } }
++#shizuku-share-box, #tab-network .settings-group-box { scroll-margin-top: 140px; }
++/* ---- bottom navigation and the four other main screens ---- */
++[hidden] { display: none !important; }
++.header-actions { display: none; }
++body:not(.ad-home-on) header { display: none; }
++.container { padding-bottom: 124px; }
++.ad-nav { position: fixed; z-index: 150; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px)); display: flex; padding: 6px; border-radius: 30px;
++    background: color-mix(in srgb, var(--ad-solid) 86%, transparent); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border: 1px solid var(--ad-line); box-shadow: 0 14px 34px rgba(15,20,60,.22); }
++.ad-nav button { flex: 1 1 0; min-width: 0; min-height: 58px; border: 0; background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 11.5px; font-weight: 600; border-radius: 24px; display: grid; justify-items: center; align-content: center; gap: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
++.ad-nav svg { width: 23px; height: 23px; }
++.ad-nav button.active { color: var(--md-primary); background: rgba(var(--md-primary-rgb), .13); }
++.ad-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 26px 4px 16px; }
++.ad-title h2 { margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -.02em; } .ad-title p { margin: 3px 0 0; color: var(--md-on-surface-variant); }
++.ad-round { width: 50px; height: 50px; flex: none; border-radius: 50%; border: 0; color: #fff; background: linear-gradient(140deg, #0ea5e9, #7c3aed); display: grid; place-items: center; cursor: pointer; } .ad-round svg { width: 24px; height: 24px; }
++.ad-search { width: 100%; border: 1px solid var(--ad-line); background: var(--ad-card); color: var(--md-on-surface); border-radius: 99px; padding: 14px 20px; font: inherit; font-size: 15px; margin-bottom: 10px; }
++.ad-search::placeholder { color: var(--md-on-surface-variant); }
++.ad-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--md-primary); border-radius: 99px; padding: 13px 10px; } .ad-actions svg { width: 19px; height: 19px; }
++.ad-chips { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; } .ad-chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
++.ad-chips button { flex: none; border: 1px solid var(--ad-line); background: var(--ad-card); color: var(--md-on-surface); border-radius: 99px; padding: 9px 16px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
++.ad-chips button.active { color: #fff; border-color: transparent; background: linear-gradient(90deg, #0277b5, #7c3aed); }
++.ad-list { display: grid; gap: 10px; margin: 16px 0; }
++.ad-node-card { display: flex; align-items: center; gap: 13px; width: 100%; text-align: left; border: 1.5px solid var(--ad-line); background: var(--ad-card); color: var(--md-on-surface); border-radius: 24px; padding: 16px; font: inherit; cursor: pointer; }
++.ad-node-card.sel { border-color: var(--md-primary); }
++.ad-node-card > img { flex: none; margin: 0; }
++.ad-node-card span { flex: 1; min-width: 0; } .ad-node-card b, .ad-node-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ad-node-card b { font-size: 15px; } .ad-node-card small { color: var(--md-on-surface-variant); font-size: 12.5px; }
++.ad-node-card em { font-style: normal; font-size: 13px; color: var(--md-on-surface-variant); white-space: nowrap; } .ad-node-card i { font-style: normal; flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, #0ea5e9, #7c3aed); font-weight: 700; }
++.ad-none { text-align: center; color: var(--md-on-surface-variant); padding: 28px 22px; }
++.ad-more { margin-top: 6px; } .ad-more > summary { cursor: pointer; padding: 16px 18px; border-radius: 22px; border: 1px solid var(--ad-line); background: var(--ad-card); font-weight: 600; margin-bottom: 14px; }
++.ad-row { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; background: none; color: var(--md-on-surface); font: inherit; text-align: left; padding: 12px 0; cursor: pointer; }
++.ad-row.ad-card { border: 1px solid var(--ad-line); background: var(--ad-card); padding: 14px 18px; }
++.ad-ico { flex: none; width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; color: var(--md-primary); background: rgba(var(--md-primary-rgb), .12); } .ad-ico svg { width: 22px; height: 22px; }
++.ad-tx { flex: 1; min-width: 0; } .ad-tx b, .ad-tx small { display: block; } .ad-tx b { font-size: 15px; font-weight: 600; } .ad-tx small { font-size: 12.5px; color: var(--md-on-surface-variant); } .ad-cur b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.ad-chev { font-size: 24px; color: var(--md-on-surface-variant); line-height: 1; }
++.ad-rows { padding: 8px 18px; } .ad-rows + .ad-rows, #ad-share-slot + *, #ad-share-none { margin-bottom: 12px; }
++.ad-sec { font-size: 14px; font-weight: 600; color: var(--md-on-surface-variant); margin: 20px 6px 8px; }
++.ad-sw { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 31px; border-radius: 99px; background: #8a91ad; position: relative; margin: 0; cursor: pointer; transition: background .2s; } .ad-sw::after { content: ''; position: absolute; top: 4px; left: 4px; width: 23px; height: 23px; border-radius: 50%; background: #fff; transition: transform .2s; } .ad-sw:checked { background: #5b5fe8; } .ad-sw:checked::after { transform: translateX(21px); }
++.ad-seg.wide { padding: 4px; margin-bottom: 12px; } .ad-seg.wide button { flex: 1; padding: 11px 6px; }
++.ad-big { display: block; font-size: 40px; line-height: 1.25; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
++.ad-meter { height: 10px; border-radius: 99px; background: #a855f7; overflow: hidden; margin: 12px 0 16px; } .ad-meter.empty { background: var(--ad-line); } .ad-meter i { display: block; height: 100%; background: #0ea5e9; box-shadow: 2px 0 0 var(--ad-solid); }
++.ad-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; } .ad-dot.d { background: #0ea5e9; } .ad-dot.u { background: #a855f7; }
++.ad-kv { padding: 4px 18px; } .ad-kv > * { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 15px 0; border: 0; background: none; color: var(--md-on-surface); font: inherit; } .ad-kv > * + * { border-top: 1px solid var(--ad-line); } .ad-kv span { color: var(--md-on-surface-variant); flex: none; } .ad-kv b { min-width: 0; overflow-wrap: anywhere; text-align: right; } .ad-kv button { cursor: pointer; } .ad-kv button b { color: var(--md-primary); }
++.ad-back { border: 0; background: none; color: var(--md-primary); font: inherit; font-weight: 600; font-size: 15px; padding: 16px 4px 10px; cursor: pointer; }
++.toast-container { bottom: 104px !important; }
++.ad-nav span { white-space: nowrap; } .ad-nav button { font-size: 11px; letter-spacing: -.01em; }
++.ad-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } #tab-servers { min-width: 0; }
++@media (max-width: 350px) { .ad-nav button { font-size: 10px; } .ad-actions button { font-size: 13px; padding: 12px 6px; } .ad-actions svg { display: none; } }
++.ad-more { min-width: 0; } .ad-more .dash-head { flex-wrap: wrap; } .ad-more[open] { overflow-x: clip; }
 diff --git a/app/src/main/assets/webroot/theme.js b/app/src/main/assets/webroot/theme.js
 index 2f089e9..5e2f95c 100644
 --- a/app/src/main/assets/webroot/theme.js
