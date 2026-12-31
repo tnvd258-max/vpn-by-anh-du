@@ -88,7 +88,7 @@
         if (data.length > 480000) throw err('Dữ liệu quá lớn để lưu lên tài khoản.');
         var at = new Date().toISOString();
         var r = await call('POST', '/rest/v1/sao_luu?on_conflict=user_id&select=updated_at', { data: data, updated_at: at }, await auth(), { Prefer: 'resolution=merge-duplicates,return=representation' });
-        acc.at = r && r[0] ? r[0].updated_at : at; acc.hash = await digest(p.settings); acc.nodes = count(); acc.linked = true; acc.when = Date.now(); keep(); draw();
+        acc.at = r && r[0] ? r[0].updated_at : at; acc.hash = await digest(p.settings); acc.nodes = count(); acc.use = Object.keys(p.usage).reduce(function (n, k) { return n + p.usage[k].d + p.usage[k].u; }, 0); acc.use = Math.round(acc.use); acc.linked = true; acc.when = Date.now(); keep(); draw();
     }
     async function pull() {
         var r = await row('data,updated_at');
@@ -100,28 +100,43 @@
         if (!await sioRestore(JSON.stringify(p.settings))) throw err('Bản lưu bị hỏng.');     // nạp xong thì trang tự mở lại
     }
     // Tự lưu khi có thay đổi. Không bao giờ tự ghi đè: bản của máy khác mới hơn, hoặc danh sách đang trống mà bản lưu thì không.
-    var warned = false, lastUse = 0;
-    async function auto() {
-        if (!acc || !acc.linked || busy || !URL_) return;
+    // Nhịp: đổi link hay thiết lập thì gửi sau 0,8 giây; lưu lượng gửi mỗi 20 giây khi có số mới; ẩn app thì gửi ngay.
+    // Chưa gửi được (mất mạng) thì cứ 5 giây thử lại, và ô tài khoản báo là còn thay đổi chưa lưu.
+    var warned = false, lastUse = 0, lastFull = 0, checked = 0, tm = 0, change = 0, sent = 0, failed = 0;
+    function useSum() { var u = adUsage.get(), n = 0; Object.keys(u).forEach(function (k) { n += u[k].d + u[k].u; }); return Math.round(n); }
+    function touch() { change++; clearTimeout(tm); tm = setTimeout(auto, 800); if (acc && acc.linked && !acc.other) draw(); }
+    async function auto(quick) {
+        if (!acc || !acc.linked || acc.other || !URL_) return;
+        if (busy) { clearTimeout(tm); tm = setTimeout(auto, 700); return; }
         busy = true;
+        var mark = change;
         try {
-            var p = await pack(), h = await digest(p.settings);
-            if (h === acc.hash && Date.now() - lastUse < 1800000) return;
-            if (!count() && acc.nodes) return;
-            var r = await row('updated_at');
-            if (r && acc.at && Date.parse(r.updated_at) !== Date.parse(acc.at)) { acc.other = true; keep(); draw(); return; }
-            await push(p); lastUse = Date.now(); warned = false;
-        } catch (e) { if (e.code === 'out' && !warned) { warned = true; showToast(e.message, 'error'); } }
-        finally { busy = false; }
+            var p = await pack(), h = await digest(p.settings), use = useSum();
+            lastFull = Date.now();
+            if (h === acc.hash && use === acc.use) { sent = mark; return; }
+            if (!count() && acc.nodes) { sent = mark; return; }
+            if (quick !== true || Date.now() - checked > 120000) {       // lúc ẩn app: vừa kiểm tra xong thì gửi thẳng cho kịp
+                var r = await row('updated_at');
+                if (r && acc.at && Date.parse(r.updated_at) !== Date.parse(acc.at)) { acc.other = true; keep(); return; }
+            }
+            await push(p); checked = lastUse = Date.now(); sent = mark; failed = 0; warned = false;
+        } catch (e) { failed++; if (e.code === 'out' && !warned) { warned = true; showToast(e.message, 'error'); } }
+        finally { busy = false; draw(); if (change !== mark && !failed) { clearTimeout(tm); tm = setTimeout(auto, 800); } }
+    }
+    function beat() {
+        if (document.hidden || busy || !acc || !acc.linked) return;
+        var now = Date.now(), wait = failed ? Math.min(60000, 5000 * failed) : 0;
+        if (now - lastFull < wait) return;
+        if (change !== sent || now - lastFull > 30000 || (now - lastUse > 20000 && useSum() !== acc.use)) auto();
     }
 
     // ---- giao diện
     function msg(m, bad) { var e = $('ad-acc-msg'); e.textContent = m || ''; e.className = bad ? 'bad' : ''; }
-    function when(t) { var d = new Date(t), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ' ngày ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
+    function when(t) { var d = new Date(t), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + ' ngày ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
     function draw() {
         var row = $('ad-acc-row'); if (!row) return;
         row.querySelector('b').textContent = acc ? acc.email : 'Đăng nhập để giữ dữ liệu';
-        row.querySelector('small').textContent = !acc ? 'Gỡ app hay đổi máy vẫn lấy lại được link VPN' : acc.other ? 'Có bản lưu mới hơn từ máy khác. Bấm để chọn' : acc.when ? 'Đã lưu lúc ' + when(acc.when) : 'Chưa lưu dữ liệu';
+        row.querySelector('small').textContent = !acc ? 'Gỡ app hay đổi máy vẫn lấy lại được link VPN' : acc.other ? 'Có bản lưu mới hơn từ máy khác. Bấm để chọn' : change !== sent ? (failed ? 'Chưa gửi được thay đổi mới, đang thử lại' : 'Đang lưu…') : acc.when ? 'Đã lưu lúc ' + when(acc.when) : 'Chưa lưu dữ liệu';
         $('ad-acc-out').hidden = !!acc; $('ad-acc-in').hidden = !acc;
         $('ad-acc-title').textContent = acc ? 'Tài khoản' : isNew ? 'Tạo tài khoản' : 'Đăng nhập';
         $('ad-acc-go').textContent = isNew ? 'Tạo tài khoản' : 'Đăng nhập';
@@ -171,7 +186,7 @@
         $('ad-acc-eye').onclick = function () { var on = $('ad-acc-pass').type === 'password'; ['ad-acc-pass', 'ad-acc-pass2'].forEach(function (i) { $(i).type = on ? 'text' : 'password'; }); this.textContent = on ? 'Ẩn' : 'Hiện'; };
         $('ad-acc-save').onclick = async function () {
             if (acc.other || (!count() && acc.nodes)) if (!await showConfirm('Ghi đè bản lưu trên tài khoản bằng dữ liệu của máy này (' + count() + ' máy chủ)?', { okText: 'Ghi đè' })) return;
-            run('Đang lưu…', async function () { await push(await pack()); delete acc.other; keep(); draw(); msg('Đã lưu.'); });
+            run('Đang lưu…', async function () { await push(await pack()); delete acc.other; sent = change; failed = 0; keep(); draw(); msg('Đã lưu.'); });
         };
         $('ad-acc-load').onclick = async function () {
             if (!await showConfirm('Lấy bản lưu về sẽ thay toàn bộ máy chủ và thiết lập trên máy này. Tiếp tục?', { okText: 'Lấy về' })) return;
@@ -186,10 +201,14 @@
             run('Đang xóa…', async function () { await call('POST', '/rest/v1/rpc/xoa_tai_khoan', {}, await auth()); acc = null; token = null; keep(); draw(); hide(); showToast('Đã xóa tài khoản', 'info'); });
         };
         draw();
-        setTimeout(auto, 20000); setInterval(function () { if (!document.hidden) auto(); }, 60000);
-        document.addEventListener('visibilitychange', function () { if (document.hidden) auto(); });
-        var old = window.saveProfiles, tm = 0;      // thêm, xóa, đổi máy chủ: lưu sớm
-        if (typeof old === 'function') window.saveProfiles = function () { clearTimeout(tm); tm = setTimeout(auto, 5000); return old.apply(this, arguments); };
+        setTimeout(auto, 4000); setInterval(beat, 5000);
+        document.addEventListener('visibilitychange', function () { if (document.hidden) { clearTimeout(tm); auto(true); } else beat(); });
+        window.addEventListener('online', function () { failed = 0; auto(); });
+        var old = window.writeFileB64;          // mọi thay đổi của app đều ghi file qua hàm này
+        if (typeof old === 'function') window.writeFileB64 = function (path) {
+            if (path === SETTINGS_FILE || path === HOSTS_FILE || path === EXCLUDE_LIST_FILE || /profiles|active/i.test(path)) touch();
+            return old.apply(this, arguments);
+        };
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
