@@ -1,3 +1,2 @@
-- Quản lý thiết bị: xem các máy dùng chung tài khoản, đổi tên, xóa máy.
-- Thống kê đếm riêng từng máy, xem được từng máy hoặc tất cả cộng lại.
-- Link VPN tự đồng bộ giữa các máy cùng tài khoản. Máy khác xóa link thì app hỏi trước khi xóa theo.
+- Thống kê có nút "Đặt lại" để đưa lưu lượng hôm nay của máy này về 0.
+- Không còn hiện số lưu lượng do trang web của gói gửi về, app chỉ đếm lưu lượng chạy trên máy.
