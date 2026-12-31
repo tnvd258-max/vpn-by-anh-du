@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         ExternalHeadless.releaseForUi();        // the hidden WebUI (external API without a screen) steps aside
         ExternalSession.sweepStale(this);       // leftover of a session that did not survive a reboot / crash
-        UpdateChecker.maybeAutoCheck(this);     // background, at most every 12 h; no-op when switched off
+        UpdateChecker.maybeAutoCheck(this);     // background, at most once a minute; no-op when switched off
         SubUpdateJobService.syncJob(this);      // non-root: hourly subscription auto-update
         ApkInstaller.cleanupAsync(this);        // drops a downloaded update that is already installed
         RemoteWebService.ensure(this);          // non-root: opens the remote WebUI port when it is switched on
@@ -846,6 +846,7 @@ public class MainActivity extends Activity {
         ApkInstaller.resumeAfterPermission(this);   // back from "install unknown apps": continue the update
         ExternalSession.clearPendingNotification(this);
         UpdateChecker.clearNotification(this);
+        UpdateChecker.maybeAutoCheck(this);         // opened again from the background
         // Back from the provider mini browser with a sync request: let the WebUI import it.
         if (pendingProviderConnect != null && web != null) {
             web.post(() -> web.evaluateJavascript("window.checkProviderConnect&&window.checkProviderConnect()", null));

@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * In-app update: downloads the new APK to /sdcard/Download/MagicV2Ray-&lt;versionCode&gt;.apk (app cache only when
+ * In-app update: downloads the new APK to /sdcard/Download/VPN-by-Anh-Du-&lt;versionCode&gt;.apk (app cache only when
  * shared storage is not writable) and installs it with {@link PackageInstaller}, without opening a browser. The download goes through the engine's SOCKS inbound while
  * the proxy runs ({@link LocalProxy}) and falls back to a direct connection.
  *
@@ -146,11 +146,11 @@ final class ApkInstaller {
         }
 
         File dir = targetDir(app);
-        String name = "MagicV2Ray-" + expectedCode + ".apk";
+        String name = "VPN-by-Anh-Du-" + expectedCode + ".apk";
         File apk = new File(dir, name);
         // left by a previous installation of the app: it is not ours to overwrite on scoped storage
         if (apk.exists() && !apk.canWrite() && verify(app, apk, expectedCode) != null) {
-            apk = new File(dir, "MagicV2Ray-" + expectedCode + "-" + System.currentTimeMillis() + ".apk");
+            apk = new File(dir, "VPN-by-Anh-Du-" + expectedCode + "-" + System.currentTimeMillis() + ".apk");
         }
         File part = new File(dir, apk.getName() + ".part");
 
@@ -203,7 +203,7 @@ final class ApkInstaller {
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setUseCaches(false);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "MagicV2Ray-updater");
+            conn.setRequestProperty("User-Agent", "VPN-by-Anh-Du-updater");
             conn.setRequestProperty("Accept", "application/octet-stream, */*");
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);

@@ -51,9 +51,9 @@ import java.util.concurrent.TimeUnit;
 final class UpdateChecker {
 
     /** Stable builds. */
-    static final String UPDATE_URL = "https://raw.githubusercontent.com/vincentng295/magic-v2ray-site/refs/heads/main/update.json";
+    static final String UPDATE_URL = "https://github.com/tnvd258-max/vpn-by-anh-du/releases/latest/download/update.json";
     /** Alpha builds (versionName "x-alpha-build-<hash>", stamped by CI on the alpha branch only). */
-    static final String ALPHA_UPDATE_URL = "https://raw.githubusercontent.com/vincentng295/Magic_V2Ray/refs/heads/alpha-build/update.json";
+    static final String ALPHA_UPDATE_URL = UPDATE_URL;
     private static final String ALPHA_PREFIX = "x-alpha-build-";
 
     /**
@@ -62,13 +62,13 @@ final class UpdateChecker {
      */
     private static String[] updateUrls(JSONObject cur) {
         String u = cur.optString("name", "").startsWith(ALPHA_PREFIX) ? ALPHA_UPDATE_URL : UPDATE_URL;
-        return new String[]{u, "https://gh-proxy.com/" + u};
+        return new String[]{u};   // no third-party mirror: update.json itself is not signed
     }
 
     /** Auto check is on until the user turns it off in App settings. */
     private static final boolean DEFAULT_AUTO = true;
     /** The start-up check is skipped when the last one is newer than this. */
-    private static final long MIN_INTERVAL_MS = TimeUnit.HOURS.toMillis(12);
+    private static final long MIN_INTERVAL_MS = TimeUnit.MINUTES.toMillis(1)   // every time the app is opened;
     private static final long JOB_PERIOD_MS = TimeUnit.HOURS.toMillis(24);
     private static final int JOB_ID = 0x4d56;           // "MV"
     private static final int CONNECT_TIMEOUT_MS = 10_000;
@@ -102,7 +102,7 @@ final class UpdateChecker {
     // ------------------------------------------------------------------ settings
 
     static boolean autoEnabled(Context c) {
-        return false;   // rebranded build: upstream updates are a different app
+        return sp(c).getBoolean(K_AUTO, DEFAULT_AUTO);
     }
 
     static void setAutoEnabled(Context c, boolean on) {
@@ -322,7 +322,7 @@ final class UpdateChecker {
             conn.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
             conn.setRequestProperty("Pragma", "no-cache");
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "MagicV2Ray-update-check");
+            conn.setRequestProperty("User-Agent", "VPN-by-Anh-Du-update-check");
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
             try (InputStream in = conn.getInputStream()) {
