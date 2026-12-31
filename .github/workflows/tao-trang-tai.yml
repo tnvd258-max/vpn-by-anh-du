@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Ten phien ban, moi lan dang phai khac nhau
-        required: true
-        default: v1.0
+        description: De trong = lay phien ban ghi trong ma nguon (src/module/module.prop)
+        required: false
+        default: ''
 permissions:
   contents: write
   actions: read
@@ -22,18 +22,35 @@ jobs:
       - name: Publish the newest successful APK build
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Ten phien ban phai co dang v1.0"; exit 1; }
           read -r RUN SHA < <(gh run list --workflow build-apk.yml --branch main --status success --limit 1 --json databaseId,headSha --jq '.[0] | "\(.databaseId) \(.headSha)"')
           [ -n "$RUN" ] || { echo "::error::Chua co ban build nao thanh cong"; exit 1; }
+          # phien ban phai trung voi so ghi trong app, neu khong app se bao cap nhat sai
+          raw() { gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/$1?ref=$SHA"; }
+          raw src/module/module.prop | tr -d '\r' > module.prop
+          VER=$(sed -n 's/^version=//p' module.prop | head -n1); CODE=$(sed -n 's/^versionCode=//p' module.prop | head -n1)
+          TAG=${TAG:-$VER}
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)*$ && "$TAG" = "$VER" && "$CODE" =~ ^[0-9]+$ ]] || { echo "::error::Phien ban $TAG khong khop voi app ($VER, $CODE)"; exit 1; }
+          raw src/CO-GI-MOI.md | tr -d '\r' > moi.md
           gh run download "$RUN" --name VPN-by-Anh-Du-APK --dir apk
           mkdir out
           cp apk/*-arm64-v8a.apk "out/VPN-by-Anh-Du-$TAG.apk"
           cp apk/*-armeabi-v7a.apk "out/VPN-by-Anh-Du-$TAG-may-cu.apk"
+          # khong dang ban ky bang khoa tam: nguoi dung se khong cap nhat de len duoc
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          for a in out/*.apk; do
+            "$SIGNER" verify --print-certs "$a" > cert.txt
+            cat cert.txt
+            if grep -q 'CN=Android Debug' cert.txt; then echo "::error::$a ky bang khoa tam. Hay them secret MV2R_KEYSTORE_ENV roi build lai"; exit 1; fi
+          done
+          # app doc file nay khi bam Kiem tra ban cap nhat
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
+          jq -n --arg v "$TAG" --argjson c "$CODE" --rawfile n moi.md --arg a "$base/VPN-by-Anh-Du-$TAG.apk" --arg b "$base/VPN-by-Anh-Du-$TAG-may-cu.apk" \
+            --arg cl "https://github.com/$GH_REPO/releases/tag/$TAG" \
+            '{version: $v, versionCode: $c, arch: {"arm64-v8a": $a, "armeabi-v7a": $b}, changelog: $cl, notes: $n}' > out/update.json
+          cat out/update.json
           cat > notes.md <<EOF
           ## Có gì mới
-          - Trang chủ mới: quả địa cầu, nút kết nối nằm ngay trên thanh menu, biểu đồ không phải lướt.
-          - Sửa lỗi Thống kê tính nhầm cả lưu lượng có sẵn của máy từ trước.
-          - Sửa lỗi giao diện bị thu nhỏ khi thêm link có tên dài.
+          $(cat moi.md)
 
           ## Tải và cài đặt
           1. Tải **VPN-by-Anh-Du-$TAG.apk**. Máy cũ báo không tương thích thì tải bản **may-cu**.
@@ -44,7 +61,7 @@ jobs:
 
           Cần Android 8.0 trở lên. App không kèm sẵn máy chủ, bạn cần có link VPN riêng.
 
-          Đang dùng bản cũ mà cài không được: lưu lại link VPN, gỡ bản cũ rồi cài bản này.
+          Đang dùng v1.0 hoặc v1.1: lưu lại link VPN, gỡ bản cũ rồi cài bản này. Từ v1.2 trở đi cập nhật được ngay trong app.
 
           ## Mã nguồn và giấy phép
           Tùy biến giao diện từ [Magic V2Ray](https://github.com/vincentng295/magic_v2ray) của HuskyDG, giấy phép GPL-3.0.
@@ -54,7 +71,7 @@ jobs:
           $(cd out && sha256sum *.apk | awk '{print "- `" $2 "`: `" $1 "`"}')
           EOF
           sed -i 's/^          //' notes.md
-          publish() { gh release create "$TAG" out/*.apk --target "$1" --title "VPN by Anh Du $TAG" --notes-file notes.md --latest; }
+          publish() { gh release create "$TAG" out/*.apk out/update.json --target "$1" --title "VPN by Anh Du $TAG" --notes-file notes.md --latest; }
           # GitHub can refuse a tag on an older commit whose workflow files differ; the notes still link the exact source
           publish "$SHA" || publish "$GITHUB_SHA"
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
