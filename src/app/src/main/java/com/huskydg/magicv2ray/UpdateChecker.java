@@ -68,7 +68,7 @@ final class UpdateChecker {
     /** Auto check is on until the user turns it off in App settings. */
     private static final boolean DEFAULT_AUTO = true;
     /** The start-up check is skipped when the last one is newer than this. */
-    private static final long MIN_INTERVAL_MS = TimeUnit.MINUTES.toMillis(1)   // every time the app is opened;
+    private static final long MIN_INTERVAL_MS = TimeUnit.MINUTES.toMillis(1);   // every time the app is opened
     private static final long JOB_PERIOD_MS = TimeUnit.HOURS.toMillis(24);
     private static final int JOB_ID = 0x4d56;           // "MV"
     private static final int CONNECT_TIMEOUT_MS = 10_000;
