@@ -4,7 +4,7 @@
     'use strict';
     var $ = function (id) { return document.getElementById(id); };
     var KEY = 'ad_usage_v1', KEEP_DAYS = 400;
-    var state = 'stopped', since = 0, pendingUntil = 0, hist = [], prev = null, busy = false, range = 7;
+    var state = 'stopped', since = 0, pendingUntil = 0, hist = [], prev = null, busy = false;
 
     function dayKey(d) {
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -106,21 +106,9 @@
     }
     function dayItem(d, today) {
         var v = store.days[dayKey(d)] || { d: 0, u: 0 }, name = d.getDate() + '/' + (d.getMonth() + 1);
-        return { name: name, short: today ? 'Nay' : name, now: today, d: v.d, u: v.u, sum: v.d + v.u };
+        return { name: name, short: name, now: today, d: v.d, u: v.u, sum: v.d + v.u };
     }
-    function lastDays(n) {
-        var now = new Date(), a = [];
-        for (var i = n - 1; i >= 0; i--) a.push(dayItem(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), i === 0));
-        return a;
-    }
-    function usage() {
-        var now = new Date(), month = dayKey(now).slice(0, 7), td = store.days[dayKey(now)] || { d: 0, u: 0 }, m = 0;
-        Object.keys(store.days).forEach(function (k) { if (k.slice(0, 7) === month) m += store.days[k].d + store.days[k].u; });
-        $('ad-today').textContent = bytes(td.d + td.u);
-        $('ad-month').textContent = bytes(m);
-        bars($('ad-bars'), lastDays(range), $('ad-pick'), range === 30 ? 5 : 0);
-        if (tab() === 'tab-stats') stats();
-    }
+    function usage() { if (tab() === 'tab-stats') stats(); }
 
     // ---- Thống kê
     var period = 'day';
@@ -202,7 +190,7 @@
         });
         if (!box.childNodes.length) {
             var e = document.createElement('p'); e.className = 'ad-none';
-            e.textContent = nodeCount() ? 'Không có máy chủ nào khớp bộ lọc.' : 'Chưa có máy chủ. Sao chép link VPN rồi bấm dấu + để thêm.';
+            e.textContent = nodeCount() ? 'Không có máy chủ nào khớp bộ lọc.' : 'Chưa có máy chủ. Sao chép link VPN rồi bấm Dán link VPN.';
             box.append(e);
         }
     }
@@ -253,7 +241,7 @@
 
     function clock() {
         var el = $('ad-time');
-        if (state !== 'running' || !since) { el.textContent = ''; return; }
+        if (state !== 'running' || !since || Date.now() < pendingUntil) { el.textContent = ''; return; }
         var s = Math.floor((Date.now() - since) / 1000), p = function (n) { return String(n).padStart(2, '0'); };
         el.textContent = p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
     }
@@ -264,11 +252,33 @@
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
         b.setAttribute('aria-label', on ? 'Tắt VPN' : 'Bật VPN');
         $('ad-state').textContent = wait ? 'Đang xử lý…' : on ? 'Đã kết nối' : 'Chưa kết nối';
+        $('ad-stage').className = 'ad-stage ' + (wait ? 'wait' : on ? 'on' : 'off');
+        document.body.classList.toggle('ad-on', on && !wait);
+        $('ad-hint').textContent = wait ? 'Chờ một chút' : on ? 'Thời gian ' : curNode() ? 'Chạm vào nút để bật VPN' : 'Thêm link VPN để bắt đầu';
+        if (!on) pingShow(null, '—');
         var n = curNode();
         $('ad-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn máy chủ';
-        $('ad-node-meta').textContent = n ? 'Máy chủ hiện tại · ' + (n.protocol || '').toUpperCase() : 'Bấm để thêm hoặc chọn';
+        $('ad-node-meta').textContent = n ? 'Máy chủ hiện tại · ' + (n.protocol || '').toUpperCase() : 'Bấm Đổi để dán link VPN';
         clock(); info();
     }
+
+    // độ trễ thật qua VPN, dùng đúng phép đo có sẵn của app
+    var pinging = false, pingAt = 0;
+    function pingShow(v, txt) {
+        $('ad-ping').textContent = txt;
+        $('ad-ping-dot').className = 'ad-dot p' + (v == null ? '' : v <= 100 ? ' good' : v <= 250 ? ' mid' : ' bad');
+    }
+    window.adPing = function (now) {
+        if (pinging || state !== 'running' || (!now && Date.now() - pingAt < 15000)) return;
+        pinging = true; pingAt = Date.now();
+        if (now || $('ad-ping').textContent === '—') $('ad-ping').textContent = '…';
+        var p; try { p = window.ksu && typeof ksu.latencyProbe === 'function' ? _latencyProbeKeepAlive() : _latencyProbeFresh(); } catch (e) { p = null; }
+        Promise.resolve(p).then(function (v) { return v; }, function () { return null; }).then(function (v) {
+            pinging = false;
+            if (state !== 'running') return;
+            if (v == null) pingShow(999, 'Lỗi'); else pingShow(v, Math.round(v) + ' ms');
+        });
+    };
 
     // follow the app's own status checks instead of running a second one
     var orig = window.updateStatusDisplay;
@@ -297,12 +307,28 @@
         setTimeout(paint, 15100);
         toggleService(want ? 'start' : 'stop');
     }
-    window.adAddLink = function () { importFromClipboard(); };
-    window.adRange = function (n) {
-        range = n;
-        $('ad-r7').classList.toggle('active', n === 7); $('ad-r30').classList.toggle('active', n === 30);
-        $('ad-pick').textContent = 'Chạm vào cột để xem chi tiết'; usage();
+    // Thêm link bằng đúng bộ nhập của app; nếu chưa chọn máy chủ nào thì mời chọn luôn cái vừa thêm
+    function addText(text) {
+        text = (text || '').trim();
+        if (!text) { showToast('Chưa có link. Hãy sao chép link VPN trước', 'error'); $('ad-manual').open = true; return false; }
+        if (!/[a-z0-9]+:\/\//i.test(text)) { showToast('Nội dung vừa dán không phải link VPN', 'error'); $('ad-manual').open = true; return false; }
+        var before = {};
+        Object.keys(profiles).forEach(function (c) { (profiles[c].nodes || []).forEach(function (n) { before[c + ':' + n.id] = 1; }); });
+        importFromText(text);
+        setTimeout(function () {
+            var fresh = [];
+            Object.keys(profiles).forEach(function (c) { (profiles[c].nodes || []).forEach(function (n) { if (!before[c + ':' + n.id]) fresh.push([c, n.id]); }); });
+            if (fresh.length) showToast('Đã thêm ' + fresh.length + ' máy chủ', 'success');
+            if (fresh.length && !activeConfig) selectNode(fresh[0][0], fresh[0][1]);
+        }, 400);
+        return true;
+    }
+    window.adAddLink = async function () {
+        var text = '';
+        try { text = await navigator.clipboard.readText(); } catch (e) { /* manual box opens below */ }
+        addText(text);
     };
+    window.adAddManual = function () { if (addText($('ad-link').value)) { $('ad-link').value = ''; $('ad-manual').open = false; } };
 
     document.addEventListener('DOMContentLoaded', init);
     if (document.readyState !== 'loading') init();
@@ -328,7 +354,7 @@
         if (!kk || typeof kk.openVpnSettings !== 'function' || !MV_NONROOT) $('ad-always').hidden = true;
         servers(); paint(); usage(); drawLive();
         setInterval(poll, 1000);
-        setInterval(function () { if (onHome()) paint(); }, 1000);
+        setInterval(function () { if (onHome()) { paint(); if (tab() === 'tab-dashboard') adPing(false); } }, 1000);
     }
     window.adDebug = { nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };
 })();

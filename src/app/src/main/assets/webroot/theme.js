@@ -218,7 +218,7 @@
         root.classList.toggle('has-bg', bgOn);
         root.setAttribute('data-theme', r.dark ? 'dark' : 'light');
         root.style.colorScheme = r.dark ? 'dark' : 'light';
-        try { if (hostHas('setChrome')) host.setChrome(r.scheme['--md-surface'], !r.dark); } catch (e) { /* ignore */ }
+        try { if (hostHas('setChrome')) host.setChrome(bgOn ? r.scheme['--md-surface'] : r.dark ? '#0B1030' : '#E4ECFD', !r.dark); } catch (e) { /* ignore */ }
         return r;
     }
 

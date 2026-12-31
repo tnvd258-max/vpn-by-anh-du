@@ -86,37 +86,38 @@
                 <button class="btn btn-stop" onclick="endExternalSession()" data-i18n="ext_btn_disconnect">Disconnect</button>
             </div>
             <section class="ad-home" id="ad-home">
-                <div class="ad-hero">
-                    <button type="button" id="ad-power" class="ad-power off" aria-pressed="false" aria-label="Bật VPN">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.6 6.6a7.6 7.6 0 1 0 10.8 0"/></svg>
-                    </button>
+                <div class="ad-stage" id="ad-stage">
+                    <div class="ad-path">
+                        <div class="ad-end"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.600"/><path d="M11 17.800h2"/></svg></span><small>Máy này</small></div>
+                        <div class="ad-wire" aria-hidden="true"><i></i></div>
+                        <button type="button" id="ad-power" class="ad-power off" aria-pressed="false" aria-label="Bật VPN">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.6 6.6a7.6 7.6 0 1 0 10.8 0"/></svg>
+                        </button>
+                        <div class="ad-wire" aria-hidden="true"><i></i></div>
+                        <div class="ad-end"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><small>Internet</small></div>
+                    </div>
                     <p class="ad-state" id="ad-state" role="status">Chưa kết nối</p>
-                    <div class="ad-time" id="ad-time"></div>
+                    <p class="ad-hint"><span id="ad-hint"></span><b class="ad-time" id="ad-time"></b></p>
                 </div>
-                <button type="button" class="ad-card ad-row ad-cur" onclick="switchTab('tab-servers')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/></svg></span><span class="ad-tx"><small id="ad-node-meta"></small><b id="ad-node"></b></span><span class="ad-chev" aria-hidden="true">›</span></button>
+                <button type="button" class="ad-card ad-row ad-cur" onclick="switchTab('tab-servers')"><span class="ad-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/></svg></span><span class="ad-tx"><small id="ad-node-meta"></small><b id="ad-node"></b></span><span class="ad-chg">Đổi</span></button>
                 <div class="ad-card">
-                    <div class="ad-two">
-                        <div><span class="ad-lbl">↓ Tải xuống</span><strong class="ad-num d" id="ad-down">0 B/s</strong></div>
-                        <div><span class="ad-lbl">↑ Tải lên</span><strong class="ad-num u" id="ad-up">0 B/s</strong></div>
+                    <div class="ad-three">
+                        <div><span class="ad-lbl"><i class="ad-dot d"></i>Tải xuống</span><strong class="ad-num" id="ad-down">0 B/s</strong></div>
+                        <div><span class="ad-lbl"><i class="ad-dot u"></i>Tải lên</span><strong class="ad-num" id="ad-up">0 B/s</strong></div>
+                        <button type="button" onclick="adPing(true)" aria-label="Đo lại độ trễ"><span class="ad-lbl"><i class="ad-dot p" id="ad-ping-dot"></i>Độ trễ</span><strong class="ad-num" id="ad-ping">—</strong></button>
                     </div>
                     <svg class="ad-live idle" id="ad-live" viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Tốc độ trong 1 phút gần nhất"><path id="ad-live-area"/><path id="ad-live-down"/><path id="ad-live-up"/></svg>
-                </div>
-                <div class="ad-card">
-                    <div class="ad-head"><h3>Lưu lượng đã dùng</h3>
-                        <div class="ad-seg"><button type="button" id="ad-r7" class="active" onclick="adRange(7)">7 ngày</button><button type="button" id="ad-r30" onclick="adRange(30)">30 ngày</button></div>
-                    </div>
-                    <div class="ad-two">
-                        <div><span class="ad-lbl">Hôm nay</span><strong class="ad-num" id="ad-today">0 B</strong></div>
-                        <div><span class="ad-lbl">Tháng này</span><strong class="ad-num" id="ad-month">0 B</strong></div>
-                    </div>
-                    <div class="ad-bars" id="ad-bars"></div>
-                    <p class="ad-pick" id="ad-pick">Chạm vào cột để xem chi tiết</p>
                 </div>
             </section>
         </div>
 
         <div id="tab-servers" class="tab-content">
-            <div class="ad-title"><div><h2>Máy chủ</h2><p id="ad-sv-sub"></p></div><button type="button" class="ad-round" id="ad-add" onclick="adAddLink()" aria-label="Dán link VPN" title="Dán link VPN"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+            <div class="ad-title"><div><h2>Máy chủ</h2><p id="ad-sv-sub"></p></div></div>
+            <button type="button" class="ad-paste" id="ad-add" onclick="adAddLink()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dán link VPN</button>
+            <details class="ad-manual" id="ad-manual"><summary>Không dán được? Nhập link bằng tay</summary>
+                <textarea id="ad-link" rows="3" placeholder="vless://… hoặc link đăng ký https://…" aria-label="Link VPN" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+                <button type="button" onclick="adAddManual()">Thêm máy chủ</button>
+            </details>
             <input type="search" class="ad-search" id="ad-sv-q" placeholder="Tìm theo tên hoặc địa chỉ" aria-label="Tìm máy chủ" oninput="adSearch()">
             <div class="ad-actions"><button type="button" onclick="adPingAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Kiểm tra ping</button><button type="button" onclick="adUpdateSubs()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.500-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.500 4L20 15M20 20v-5h-5"/></svg>Cập nhật sub</button></div>
             <div class="ad-chips scroll" id="ad-sv-groups"></div>
@@ -196,7 +197,7 @@
         </div>
 
         <div id="tab-stats" class="tab-content">
-            <div class="ad-title"><div><h2>Thống kê</h2><p>Dữ liệu đã dùng qua VPN trên máy này</p></div></div>
+            <div class="ad-title"><div><h2>Thống kê</h2><p>Lưu lượng VPN đã dùng, chỉ tính trên máy này</p></div></div>
             <div class="ad-seg wide"><button type="button" id="ad-p-day" class="active" onclick="adPeriod('day')">Hôm nay</button><button type="button" id="ad-p-week" onclick="adPeriod('week')">Tuần này</button><button type="button" id="ad-p-month" onclick="adPeriod('month')">Tháng này</button></div>
             <div class="ad-home">
                 <div class="ad-card">
