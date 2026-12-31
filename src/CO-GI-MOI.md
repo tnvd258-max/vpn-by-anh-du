@@ -1,2 +1,2 @@
-- Thêm máy chủ bằng mã QR: quét bằng camera hoặc chọn ảnh có sẵn trong máy.
-- Tạo mã QR từ máy chủ của bạn để máy khác quét.
+- Tài khoản: đăng nhập để giữ link VPN, thiết lập và thống kê khi gỡ app hoặc đổi máy. Dữ liệu được mã hóa trên máy trước khi gửi.
+- Bảng mã QR mới có khung, thêm nút Tải ảnh QR.
