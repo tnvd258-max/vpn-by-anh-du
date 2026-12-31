@@ -4,7 +4,7 @@
     'use strict';
     var $ = function (id) { return document.getElementById(id); };
     var PC = !!(window.MV_REMOTE && MV_REMOTE.info && MV_REMOTE.info.platform === 'pc'), TAP = PC ? 'Bấm' : 'Chạm';   // bản Windows
-    var KEY = 'ad_usage_v1', KEEP_DAYS = 400;
+    var KEY = 'ad_usage_v2', KEEP_DAYS = 400;
     var state = 'stopped', since = 0, pendingUntil = 0, hist = [], prev = null, busy = false;
 
     function dayKey(d) {
@@ -23,10 +23,13 @@
         while (ks.length > KEEP_DAYS) delete store.days[ks.shift()];
         try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage full */ }
     }
-    // rx = down, tx = up; the counters restart from 0 with every new tunnel
+    // rx = down, tx = up. Android adds up everything that ever crossed "tun0" since the phone booted, other VPN apps
+    // included, so the first reading (ever, and after each connect seen here) is only a starting point, never usage.
+    var offSeen = false, rebase = false;
     function record(rx, tx) {
         var now = Date.now(), b = store.base;
-        var same = b && rx >= b.rx && tx >= b.tx;
+        if (!b || rebase) { rebase = false; store.base = { rx: rx, tx: tx, t: now }; save(); return; }
+        var same = rx >= b.rx && tx >= b.tx;
         var dr = same ? rx - b.rx : rx, dt = same ? tx - b.tx : tx;
         if (dr || dt) {
             var from = same ? Math.max(b.t, now - 7 * 864e5) : now - 1, span = Math.max(1, now - from), t = from;
@@ -251,17 +254,52 @@
         var b = $('ad-power');
         b.className = 'ad-power ' + (wait ? 'wait' : on ? 'on' : 'off');
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        b.setAttribute('aria-label', on ? 'Tắt VPN' : 'Bật VPN');
+        $('ad-power-t').textContent = wait ? 'Đang xử lý…' : on ? 'Ngắt kết nối' : 'Kết nối';
         $('ad-state').textContent = wait ? 'Đang xử lý…' : on ? 'Đã kết nối' : 'Chưa kết nối';
         $('ad-stage').className = 'ad-stage ' + (wait ? 'wait' : on ? 'on' : 'off');
         document.body.classList.toggle('ad-on', on && !wait);
-        $('ad-hint').textContent = wait ? 'Chờ một chút' : on ? 'Thời gian ' : curNode() ? TAP + ' vào nút để bật VPN' : 'Thêm link VPN để bắt đầu';
+        $('ad-hint').textContent = wait ? 'Chờ một chút' : on ? 'Thời gian ' : curNode() ? 'Sẵn sàng kết nối' : 'Thêm link VPN để bắt đầu';
         if (!on) pingShow(null, '—');
         var n = curNode();
         $('ad-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn máy chủ';
         $('ad-node-meta').textContent = n ? 'Máy chủ hiện tại · ' + (n.protocol || '').toUpperCase() : 'Bấm Đổi để dán link VPN';
-        clock(); info();
+        clock(); info(); globeTick();
     }
+
+    // Quả địa cầu chấm: đất liền từ Natural Earth (public domain), mỗi bit là một điểm trên lưới 4 độ.
+    // Chỉ xoay khi đang bật VPN và đang xem Trang chủ, lúc khác đứng yên để đỡ pin.
+    var LAND = '0b400cc14016e03d2ff306dff1fcb07fffe6fc8013fffa01f9801ffff9003ff80dfffff0001ffa01fffffe0000ffc00267fffc00007fe0018fdfffc00001ff8000c1ffff0800003f80007d3ffff0000000e00007ffffffe0000000c00007fffcffe0000000180000fffbc73800000000380003ffee0c3000000000080007fff008100000000001e001fffc00208000000000fe0003fe000080000000007f8000ff000274000000001ffc003f8000447000000007ff000fe000081c00000001ff0007e000000000000001ff000fe80001d000000003fc003e60001fc00000003f0003e8000ff80000001f0003c0000ff80000007c000e0000778000000e00000000018000000c000000000000000080000000001000018000000000000020000000000000000000000';
+    var dots = [], lon0 = 106, gT = 0;
+    (function () {
+        for (var lat = 80, k = 0; lat >= -56; lat -= 4) {
+            var f = lat * Math.PI / 180, n = Math.round(90 * Math.cos(f));
+            for (var i = 0; i < n; i++, k++) if (parseInt(LAND[k >> 2], 16) >> (3 - (k & 3)) & 1) dots.push([Math.sin(f), Math.cos(f), (-180 + 360 * i / n) * Math.PI / 180]);
+        }
+    })();
+    function globe() {
+        var c = $('ad-globe'), w = c.clientWidth; if (!w) return;
+        var px = Math.round(w * Math.min(3, window.devicePixelRatio || 1)); if (c.width !== px) c.width = c.height = px;
+        var g = c.getContext('2d'), R = px / 2, on = state === 'running' && Date.now() >= pendingUntil, dark = document.documentElement.dataset.theme === 'dark';
+        var a = g.createRadialGradient(R * .68, R * .55, R * .05, R, R, R);
+        (on ? ['#5cc8ff', '#4b6bf2', '#5b2bc4'] : dark ? ['#4a578f', '#2b3768', '#1a2350'] : ['#eaf1ff', '#b9c9ef', '#8b9dd0']).forEach(function (x, i) { a.addColorStop([0, .55, 1][i], x); });
+        g.clearRect(0, 0, px, px); g.fillStyle = a; g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.fill();
+        var t = 14 * Math.PI / 180, st = Math.sin(t), ct = Math.cos(t), l0 = lon0 * Math.PI / 180;
+        g.fillStyle = on || dark ? '#fff' : '#3f51a3';
+        dots.forEach(function (d) {
+            var cl = Math.cos(d[2] - l0), z = st * d[0] + ct * d[1] * cl; if (z <= .04) return;
+            var x = d[1] * Math.sin(d[2] - l0), y = ct * d[0] - st * d[1] * cl;
+            g.globalAlpha = (on ? .95 : dark ? .6 : .8) * Math.min(1, .25 + z); g.beginPath(); g.arc(R + x * R * .96, R - y * R * .96, R * (.012 + .014 * z), 0, 7); g.fill();
+        });
+        g.globalAlpha = 1;
+    }
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function spin(now) {
+        var go = !still && state === 'running' && !document.hidden && tab() === 'tab-dashboard';
+        if (go) { requestAnimationFrame(spin); if (now - gT > 48) { lon0 = (lon0 - Math.min(200, now - gT) * .009) % 360; gT = now; globe(); } }
+        else spinning = false;
+    }
+    var spinning = false;
+    function globeTick() { if (!spinning) { globe(); if (!still && state === 'running') { spinning = true; gT = performance.now(); requestAnimationFrame(spin); } } }
 
     // độ trễ thật qua VPN, dùng đúng phép đo có sẵn của app
     var pinging = false, pingAt = 0;
@@ -287,7 +325,8 @@
         orig(function (s, errno) {
             var on = errno === 0;
             if (on && state !== 'running') { since = +localStorage.getItem('ad_since') || Date.now(); localStorage.setItem('ad_since', since); }
-            if (!on) { since = 0; localStorage.removeItem('ad_since'); }
+            if (on && offSeen) { rebase = true; offSeen = false; }
+            if (!on) { offSeen = true; since = 0; localStorage.removeItem('ad_since'); }
             state = on ? 'running' : 'stopped';
             if (pendingUntil && (want === null || on === want)) pendingUntil = 0;
             paint();
