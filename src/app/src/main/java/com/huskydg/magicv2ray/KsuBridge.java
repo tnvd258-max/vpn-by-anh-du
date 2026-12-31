@@ -224,6 +224,23 @@ final class KsuBridge {
         return GeoAssets.dir(ctx);
     }
 
+    /** Saves a PNG (base64) to Pictures/VPN by Anh Du. callback(0) saved, (1) failed, (2) permission asked, press again. */
+    @JavascriptInterface
+    public void saveImage(final String name, final String b64, final String callback) {
+        if (callback == null || !CB_RE.matcher(callback).matches() || activity == null || b64 == null) return;
+        final String safe = (name == null ? "qr" : name).replaceAll("[^A-Za-z0-9._-]", "_") + ".png";
+        POOL.execute(() -> {
+            int code = 1;
+            try {
+                byte[] png = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                if (png.length > 8 && (png[0] & 0xff) == 0x89 && png[1] == 'P') code = ImageSaver.save(activity, safe, png);
+            } catch (java.io.IOException | RuntimeException ignored) {
+            }
+            final int c = code;
+            MAIN.post(() -> web.evaluateJavascript("window['" + callback + "']&&window['" + callback + "'](" + c + ")", null));
+        });
+    }
+
     /** Save dialog for a text file; callback(0) saved, callback(1) cancelled / failed. */
     @JavascriptInterface
     public void saveTextFile(final String name, final String text, final String callback) {
