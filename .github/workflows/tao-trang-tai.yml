@@ -1,0 +1,55 @@
+name: Tao trang tai
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Ten phien ban, moi lan dang phai khac nhau
+        required: true
+        default: v1.0
+permissions:
+  contents: write
+  actions: read
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Publish the newest successful APK build
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Ten phien ban phai co dang v1.0"; exit 1; }
+          read -r RUN SHA < <(gh run list --workflow build-apk.yml --branch main --status success --limit 1 --json databaseId,headSha --jq '.[0] | "\(.databaseId) \(.headSha)"')
+          [ -n "$RUN" ] || { echo "::error::Chua co ban build nao thanh cong"; exit 1; }
+          gh run download "$RUN" --name VPN-by-Anh-Du-APK --dir apk
+          mkdir out
+          cp apk/*-arm64-v8a.apk "out/VPN-by-Anh-Du-$TAG.apk"
+          cp apk/*-armeabi-v7a.apk "out/VPN-by-Anh-Du-$TAG-may-cu.apk"
+          cat > notes.md <<EOF
+          ## Tải và cài đặt
+          1. Tải **VPN-by-Anh-Du-$TAG.apk**. Máy cũ báo không tương thích thì tải bản **may-cu**.
+          2. Mở file để cài. Nếu Android hỏi, cho phép cài ứng dụng từ nguồn này.
+          3. Mở app, chọn **Chế độ VPN**.
+          4. Sao chép link VPN được cấp, vào **Máy chủ**, bấm **Dán link VPN**.
+          5. Về **Trang chủ**, bấm nút tròn để kết nối.
+
+          Cần Android 8.0 trở lên. App không kèm sẵn máy chủ, bạn cần có link VPN riêng.
+
+          Đang dùng bản cũ mà cài không được: lưu lại link VPN, gỡ bản cũ rồi cài bản này.
+
+          ## Mã nguồn và giấy phép
+          Tùy biến giao diện từ [Magic V2Ray](https://github.com/vincentng295/magic_v2ray) của HuskyDG, giấy phép GPL-3.0.
+          Mã nguồn của đúng bản này: https://github.com/$GH_REPO/tree/$SHA/src
+
+          ## Kiểm tra file (SHA-256)
+          $(cd out && sha256sum *.apk | awk '{print "- `" $2 "`: `" $1 "`"}')
+          EOF
+          sed -i 's/^          //' notes.md
+          publish() { gh release create "$TAG" out/*.apk --target "$1" --title "VPN by Anh Du $TAG" --notes-file notes.md --latest; }
+          # GitHub can refuse a tag on an older commit whose workflow files differ; the notes still link the exact source
+          publish "$SHA" || publish "$GITHUB_SHA"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
