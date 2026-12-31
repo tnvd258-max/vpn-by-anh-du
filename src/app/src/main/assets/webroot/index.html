@@ -114,7 +114,10 @@
 
         <div id="tab-servers" class="tab-content">
             <div class="ad-title"><div><h2>Máy chủ</h2><p id="ad-sv-sub"></p></div></div>
-            <button type="button" class="ad-paste" id="ad-add" onclick="adAddLink()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dán link VPN</button>
+            <div class="ad-addrow">
+                <button type="button" class="ad-paste" id="ad-add" onclick="adAddLink()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dán link VPN</button>
+                <button type="button" class="ad-paste ad-scanbtn" id="ad-scan-open" onclick="adScan()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.500A1.500 1.500 0 0 1 5.500 4H8M16 4h2.500A1.500 1.500 0 0 1 20 5.500V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.500A1.500 1.500 0 0 1 4 18.500V16"/><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h.01M16 13v3h-3"/></svg>Quét mã QR</button>
+            </div>
             <details class="ad-manual" id="ad-manual"><summary>Không dán được? Nhập link bằng tay</summary>
                 <textarea id="ad-link" rows="3" placeholder="vless://… hoặc link đăng ký https://…" aria-label="Link VPN" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
                 <button type="button" onclick="adAddManual()">Thêm máy chủ</button>
@@ -1251,6 +1254,22 @@
             </section>
         </div>
     </div>
+    <div id="ad-scan" class="ad-ov ad-scan" style="display:none" role="dialog" aria-modal="true" aria-label="Quét mã QR">
+        <div class="ad-ovhead"><b>Quét mã QR</b><button type="button" id="ad-scan-x" aria-label="Đóng">✕</button></div>
+        <div class="ad-view"><video id="ad-scan-video" playsinline muted></video><i></i></div>
+        <p id="ad-scan-msg" role="status"></p>
+        <button type="button" class="ad-paste" id="ad-scan-retry" hidden>Thử lại</button>
+        <button type="button" class="ad-paste ad-soft" id="ad-scan-pick">Chọn ảnh mã QR trong máy</button>
+        <input type="file" id="ad-scan-file" accept="image/*" hidden>
+    </div>
+    <div id="ad-qr" class="ad-ov ad-qr" style="display:none" role="dialog" aria-modal="true" aria-label="Mã QR của máy chủ">
+        <div class="ad-qrbox">
+            <div class="ad-ovhead"><b id="ad-qr-name"></b><button type="button" id="ad-qr-x" aria-label="Đóng">✕</button></div>
+            <canvas id="ad-qr-canvas"></canvas>
+            <p>Mở app trên máy kia, vào Máy chủ, bấm Quét mã QR. Ai quét mã này đều dùng được VPN của bạn, chỉ đưa cho người bạn tin.</p>
+            <button type="button" class="ad-paste ad-soft" id="ad-qr-copy">Sao chép link</button>
+        </div>
+    </div>
     <nav class="ad-nav" aria-label="Điều hướng chính"><button type="button" data-tab="tab-dashboard" class="active" aria-current="page" onclick="switchTab('tab-dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Trang chủ</span></button><button type="button" data-tab="tab-servers" onclick="switchTab('tab-servers')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/></svg><span>Máy chủ</span></button><button type="button" data-tab="tab-stats" onclick="switchTab('tab-stats')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span>Thống kê</span></button><button type="button" data-tab="tab-share" onclick="switchTab('tab-share')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.4a3 3 0 0 1 4 0M12 20h.01"/></svg><span>Phát mạng</span></button><button type="button" data-tab="tab-me" onclick="switchTab('tab-me')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>Cài đặt</span></button></nav>
     <script src="native-shim.js"></script>
     <script src="helper.js"></script>
@@ -1266,6 +1285,7 @@
     <script src="settingsio.js"></script>
     <script src="geoassets.js"></script>
     <script src="anhdu.js"></script>
+    <script src="qr.js"></script>
     <script src="backnav.js"></script>
     <div id="toast-container" class="toast-container"></div>
 

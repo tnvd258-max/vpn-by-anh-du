@@ -183,18 +183,22 @@
                 b.type = 'button'; b.className = 'ad-node-card' + (sel ? ' sel' : ''); b.setAttribute('aria-pressed', sel);
                 if (!_isGroupNode(n)) b.append(_mkFlagImg(n));
                 nm.textContent = n.name || n.address;
-                mt.textContent = (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + n.address);
+                mt.textContent = (sel ? 'Đang chọn · ' : '') + (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + n.address);
                 t.append(nm, mt);
                 p.textContent = r ? r.text : '— ms'; if (r) p.style.color = r.color;
                 b.append(t, p);
-                if (sel) { var k = document.createElement('i'); k.textContent = '✓'; b.append(k); }
                 b.onclick = function () { if (!sel) selectNode(c, n.id); };
-                box.append(b);
+                var wrap = document.createElement('div'); wrap.className = 'ad-node-wrap'; wrap.append(b);
+                if (n.rawUri && !_isGroupNode(n) && n.protocol !== 'chain') {
+                    var q = document.createElement('button'); q.type = 'button'; q.className = 'ad-qrbtn'; q.innerHTML = $('ad-scan-open').querySelector('svg').outerHTML;
+                    q.setAttribute('aria-label', 'Tạo mã QR cho ' + (n.name || n.address)); q.onclick = function () { adShowQr(c, n.id); }; wrap.append(q); b.classList.add('hasqr');
+                }
+                box.append(wrap);
             });
         });
         if (!box.childNodes.length) {
             var e = document.createElement('p'); e.className = 'ad-none';
-            e.textContent = nodeCount() ? 'Không có máy chủ nào khớp bộ lọc.' : 'Chưa có máy chủ. Sao chép link VPN rồi bấm Dán link VPN.';
+            e.textContent = nodeCount() ? 'Không có máy chủ nào khớp bộ lọc.' : 'Chưa có máy chủ. Dán link VPN hoặc quét mã QR để thêm.';
             box.append(e);
         }
     }
@@ -363,6 +367,7 @@
         }, 400);
         return true;
     }
+    window.adAddText = addText;
     window.adAddLink = async function () {
         var text = '';
         try { text = await navigator.clipboard.readText(); } catch (e) { /* manual box opens below */ }

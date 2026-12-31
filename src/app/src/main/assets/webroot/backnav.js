@@ -37,7 +37,9 @@
         'test-log-overlay': 'test-log-x',
         'ext-modal-overlay': 'ext-modal-cancel',          // Back = Deny
         'access-help-overlay': 'access-help-close',
-        'color-picker-modal': 'cp-cancel'
+        'color-picker-modal': 'cp-cancel',
+        'ad-scan': 'ad-scan-x',
+        'ad-qr': 'ad-qr-x'
     };
     var OVERLAYS = Object.keys(CLOSE_FN).concat(Object.keys(CLOSE_BTN));   // loading-overlay is never dismissible
 
