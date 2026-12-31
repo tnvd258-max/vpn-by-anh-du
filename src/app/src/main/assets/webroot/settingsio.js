@@ -60,7 +60,7 @@
 
     // ---------------------------------------------------------------- collect (export)
     async function collect(scope) {
-        if (scope === 'profiles') return { profiles: clone(profiles), activeConfig: activeConfig || null };
+        if (scope === 'profiles') return { profiles: (function (p) { delete p[window.adShared]; return p; })(clone(profiles)), activeConfig: activeConfig || null };
         if (scope === 'hosts') return { adv: clone(advSubset('hosts')), hostsText: await readText(HOSTS_FILE) };
         if (scope === 'exclude') return { adv: clone(advSubset('exclude')), list: await readText(EXCLUDE_LIST_FILE) };
         if (scope === 'appearance') {

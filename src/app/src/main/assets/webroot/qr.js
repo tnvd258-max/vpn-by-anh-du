@@ -100,7 +100,7 @@
     // ---- tạo mã
     window.adShowQr = async function (cat, id) {
         var c = profiles[cat], n = c && c.nodes ? c.nodes.find(function (x) { return x.id === id; }) : null;
-        if (!n || !n.rawUri || /^(pgroup|chain):/i.test(n.rawUri)) { showToast('Máy chủ này không chia sẻ bằng mã QR được', 'error'); return; }
+        if (!n || cat === window.adShared || !n.rawUri || /^(pgroup|chain):/i.test(n.rawUri)) { showToast('Máy chủ này không chia sẻ bằng mã QR được', 'error'); return; }
         try {
             var make = await lib('qrcode.js', 'qrcode');
             make.stringToBytes = make.stringToBytesFuncs['UTF-8'];

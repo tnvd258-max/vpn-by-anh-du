@@ -223,13 +223,13 @@
                 b.type = 'button'; b.className = 'ad-node-card' + (sel ? ' sel' : ''); b.setAttribute('aria-pressed', sel);
                 if (!_isGroupNode(n)) b.append(_mkFlagImg(n));
                 nm.textContent = n.name || n.address;
-                mt.textContent = (sel ? 'Đang chọn · ' : '') + (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + n.address);
+                mt.textContent = (sel ? 'Đang chọn · ' : '') + (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + (c === window.adShared ? 'Được chia sẻ' : n.address));
                 t.append(nm, mt);
                 p.textContent = dead ? 'Die' : r ? r.text : '— ms'; if (r) p.style.color = r.color; if (live || dead) p.className = live ? 'live' : 'dead';
                 b.append(t, p);
                 b.onclick = function () { if (!sel) selectNode(c, n.id); };
                 var wrap = document.createElement('div'); wrap.className = 'ad-node-wrap'; wrap.append(b);
-                if (n.rawUri && !_isGroupNode(n) && n.protocol !== 'chain') {
+                if (c !== window.adShared && n.rawUri && !_isGroupNode(n) && n.protocol !== 'chain') {
                     var q = document.createElement('button'); q.type = 'button'; q.className = 'ad-qrbtn'; q.innerHTML = $('ad-scan-open').querySelector('svg').outerHTML;
                     q.setAttribute('aria-label', 'Tạo mã QR cho ' + (n.name || n.address)); q.onclick = function () { adShowQr(c, n.id); }; wrap.append(q); b.classList.add('hasqr');
                 }
