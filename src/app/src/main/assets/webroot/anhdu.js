@@ -26,12 +26,15 @@
     // cho bản lưu tài khoản (acct.js): gộp theo ngày, lấy số lớn hơn nên không cộng trùng
     window.adUsage = {
         get: function () { return JSON.parse(JSON.stringify(store.days)); },
-        merge: function (days) {
+        merge: function (days, add) {
             if (!days || typeof days !== 'object') return;
             Object.keys(days).forEach(function (k) {
                 var v = days[k], c = store.days[k];
                 if (!/^\d{4}-\d\d-\d\d$/.test(k) || !v || !(v.d >= 0) || !(v.u >= 0)) return;
-                if (!c || v.d + v.u > c.d + c.u) store.days[k] = v;
+                if (c && add) {
+                    c.d += v.d; c.u += v.u; c.h = c.h || {};
+                    Object.keys(v.h || {}).forEach(function (h) { c.h[h] = (c.h[h] || 0) + v.h[h]; });
+                } else if (!c || v.d + v.u > c.d + c.u) store.days[k] = v;
             });
             save();
         }
@@ -121,8 +124,10 @@
             col.append(bar, lab); box.append(col);
         });
     }
+    function days() { return window.adStatDays ? adStatDays(store.days) : store.days; }      // acct.js: chọn xem máy nào
+    window.adStats = function () { usage(); };
     function dayItem(d, today) {
-        var v = store.days[dayKey(d)] || { d: 0, u: 0 }, name = d.getDate() + '/' + (d.getMonth() + 1);
+        var v = days()[dayKey(d)] || { d: 0, u: 0 }, name = d.getDate() + '/' + (d.getMonth() + 1);
         return { name: name, short: name, now: today, d: v.d, u: v.u, sum: v.d + v.u };
     }
     function usage() { if (tab() === 'tab-stats') stats(); }
@@ -137,7 +142,7 @@
     function stats() {
         var now = new Date(), list = [], d = 0, u = 0, i, sparse = 0;
         if (period === 'day') {
-            var v = store.days[dayKey(now)] || { d: 0, u: 0 }; d = v.d; u = v.u; sparse = 4;
+            var v = days()[dayKey(now)] || { d: 0, u: 0 }; d = v.d; u = v.u; sparse = 4;
             for (i = 0; i < 24; i++) list.push({ name: i + 'h - ' + (i + 1) + 'h', short: i + 'h', now: i === now.getHours(), sum: (v.h && v.h[i]) || 0 });
         } else {
             var start = period === 'week' ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7) : new Date(now.getFullYear(), now.getMonth(), 1);
@@ -245,7 +250,7 @@
         document.body.classList.toggle('ad-home-on', id === 'tab-dashboard');
         $('ad-back').hidden = !!MAIN[id] || id === 'tab-proxyinfo';
         window.scrollTo(0, 0);
-        if (id === 'tab-stats') stats();
+        if (id === 'tab-stats') { stats(); if (window.adStatOpen) adStatOpen(); }
         if (id === 'tab-servers') servers();
         if (id === 'tab-share') share();
         return r;

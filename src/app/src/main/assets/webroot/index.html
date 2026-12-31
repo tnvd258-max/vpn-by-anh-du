@@ -201,7 +201,8 @@
         </div>
 
         <div id="tab-stats" class="tab-content">
-            <div class="ad-title"><div><h2>Thống kê</h2><p>Lưu lượng VPN đã dùng, chỉ tính trên máy này</p></div></div>
+            <div class="ad-title"><div><h2>Thống kê</h2><p id="ad-st-sub">Lưu lượng VPN đã dùng, chỉ tính trên máy này</p></div></div>
+            <div class="ad-chips scroll" id="ad-st-dev" hidden></div>
             <div class="ad-seg wide"><button type="button" id="ad-p-day" class="active" onclick="adPeriod('day')">Hôm nay</button><button type="button" id="ad-p-week" onclick="adPeriod('week')">Tuần này</button><button type="button" id="ad-p-month" onclick="adPeriod('month')">Tháng này</button></div>
             <div class="ad-home">
                 <div class="ad-card">
@@ -1286,9 +1287,10 @@
             </form>
             <div id="ad-acc-in" hidden>
                 <p><b id="ad-acc-mail"></b><br><span id="ad-acc-when"></span></p>
-                <button type="button" class="ad-paste" id="ad-acc-save">Lưu ngay</button>
-                <button type="button" class="ad-paste ad-soft" id="ad-acc-load">Lấy dữ liệu về máy này</button>
-                <p>App tự lưu khi có thay đổi. Link VPN được mã hóa trước khi gửi đi, người phát hành app chỉ thấy email của bạn.</p>
+                <button type="button" class="ad-paste ad-soft" id="ad-acc-save">Đồng bộ ngay</button>
+                <h4 id="ad-dev-n">Thiết bị</h4>
+                <div id="ad-dev-list"></div>
+                <p>Link VPN tự đồng bộ giữa các máy và được mã hóa trước khi gửi đi. Người phát hành app chỉ thấy email của bạn.</p>
                 <div class="ad-accend"><button type="button" class="ad-textbtn" id="ad-acc-logout">Đăng xuất</button><button type="button" class="ad-textbtn bad" id="ad-acc-del">Xóa tài khoản</button></div>
             </div>
             <p id="ad-acc-msg" role="status"></p>
