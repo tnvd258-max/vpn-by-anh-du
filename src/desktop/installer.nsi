@@ -1,13 +1,13 @@
-; makensis -DSRC=dist/windows-amd64 -DOUT=dist/MagicV2Ray-Setup.exe installer.nsi
+; makensis -DSRC=dist/windows-amd64 -DOUT=dist/VPN-by-Anh-Du-Setup.exe installer.nsi
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
-!define NAME "Magic V2Ray"
+!define NAME "VPN by Anh Du"
 !ifndef VERSION
   !define VERSION "0.1"
 !endif
-!define EXE "magicv2ray-pc.exe"
-!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MagicV2Ray"
+!define EXE "VPN-by-Anh-Du.exe"
+!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VPNbyAnhDu"
 !define MUI_ICON "app.ico"
 !define MUI_UNICON "app.ico"
 
@@ -24,7 +24,6 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Vietnamese"
 
 ; only our own process tree: other apps may ship an xray.exe too
@@ -36,7 +35,7 @@ SetCompressor /SOLID lzma
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "64-bit Windows is required." /SD IDOK
+    MessageBox MB_ICONSTOP "App cần Windows 64-bit." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
@@ -56,14 +55,14 @@ Section "${NAME}" SecMain
   WriteRegStr HKLM "${UNKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNKEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKLM "${UNKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${UNKEY}" "Publisher" "HuskyDG"
+  WriteRegStr HKLM "${UNKEY}" "Publisher" "Anh Du (từ Magic V2Ray của HuskyDG)"
   WriteRegStr HKLM "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegDWORD HKLM "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNKEY}" "NoRepair" 1
 SectionEnd
 
-Section "Desktop shortcut" SecDesktop
+Section "Biểu tượng ngoài màn hình" SecDesktop
   SetShellVarContext all
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
 SectionEnd
@@ -74,7 +73,7 @@ FunctionEnd
 
 Section "Uninstall"
   !insertmacro StopApp
-  nsExec::Exec 'schtasks /delete /tn MagicV2Ray /f'
+  nsExec::Exec 'schtasks /delete /tn VPNbyAnhDu /f'
   Pop $0
   SetShellVarContext all
   Delete "$SMPROGRAMS\${NAME}.lnk"
@@ -85,12 +84,13 @@ Section "Uninstall"
   Delete "$INSTDIR\wintun.dll"
   Delete "$INSTDIR\geoip.dat"
   Delete "$INSTDIR\geosite.dat"
+  Delete "$INSTDIR\LICENSE.txt"
   RMDir /r "$INSTDIR\webroot"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${UNKEY}"
   SetShellVarContext current
-  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Delete saved nodes and settings too?$\n$APPDATA\magic_v2ray" /SD IDNO IDNO keep
-  RMDir /r "$APPDATA\magic_v2ray"
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Xóa luôn link VPN và thiết lập đã lưu?$\n$APPDATA\vpn_by_anh_du" /SD IDNO IDNO keep
+  RMDir /r "$APPDATA\vpn_by_anh_du"
   keep:
 SectionEnd

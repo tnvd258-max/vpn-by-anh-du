@@ -11,7 +11,7 @@ import (
 
 const (
 	wmTray, wmEndSession                          = 0x8001, 0x0016
-	taskName                                      = "MagicV2Ray"
+	taskName                                      = "VPNbyAnhDu"
 	menuOpen, menuToggle, menuAutostart, menuExit = 1, 2, 3, 4
 )
 
@@ -84,7 +84,7 @@ func setAutostart(on bool) {
 		err = command("schtasks", "/delete", "/tn", taskName, "/f")
 	}
 	if err != nil {
-		messageBox("Could not change the startup task: " + err.Error())
+		messageBox("Không đổi được chế độ khởi động cùng Windows: " + err.Error())
 	}
 }
 
@@ -96,17 +96,17 @@ func trayMenu() {
 	}
 	running := core.status() == "running"
 	auto := autostartOn()
-	toggle, check := "Start proxy", uintptr(0)
+	toggle, check := "Bật VPN", uintptr(0)
 	if running {
-		toggle = "Stop proxy"
+		toggle = "Tắt VPN"
 	}
 	if auto {
 		check = 8 // MF_CHECKED
 	}
-	add(menuOpen, 0, "Open")
+	add(menuOpen, 0, "Mở app")
 	add(menuToggle, 0, toggle)
-	add(menuAutostart, check, "Start with Windows")
-	add(menuExit, 0, "Exit")
+	add(menuAutostart, check, "Khởi động cùng Windows")
+	add(menuExit, 0, "Thoát")
 	var pt struct{ x, y int32 }
 	pCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	pForeground.Call(hwnd) // otherwise the menu does not close on an outside click

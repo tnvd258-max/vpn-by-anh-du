@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	appOrigin = "https://magicv2ray.invalid" // .invalid can never resolve on a network
-	title     = "Magic V2Ray"
+	appOrigin = "https://vpnbyanhdu.invalid" // .invalid can never resolve on a network
+	title     = "VPN by Anh Du"
 
 	wmDestroy, wmSize, wmClose, wmApp = 0x0002, 0x0005, 0x0010, 0x8000
 )
@@ -198,7 +198,7 @@ func serve(handler http.Handler, req *edge.ICoreWebView2WebResourceRequest, args
 func run() {
 	runtime.LockOSThread()
 	// the third result of Call is GetLastError
-	if _, _, e := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(utf16("Local\\MagicV2RayPC")))); e == syscall.ERROR_ALREADY_EXISTS {
+	if _, _, e := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(utf16("Local\\VPNbyAnhDuPC")))); e == syscall.ERROR_ALREADY_EXISTS {
 		if other, _, _ := pFind.Call(uintptr(unsafe.Pointer(utf16(title))), uintptr(unsafe.Pointer(utf16(title)))); other != 0 {
 			pShow.Call(other, 5) // it may be hidden in the tray
 			pShow.Call(other, 9)
@@ -207,7 +207,7 @@ func run() {
 		}
 	}
 	if v, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err != nil || v == "" {
-		messageBox("Microsoft Edge WebView2 Runtime is required. The download page will open.")
+		messageBox("Máy thiếu Microsoft Edge WebView2 Runtime. Trang tải sẽ mở ra, cài xong rồi mở lại app.")
 		openBrowser("https://developer.microsoft.com/microsoft-edge/webview2/")
 		return
 	}
@@ -224,7 +224,7 @@ func run() {
 	hwnd, _, _ = pCreate.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(class)), overlapped,
 		useDefault, useDefault, 1100, 800, 0, 0, instance, 0)
 	if hwnd == 0 {
-		messageBox("Cannot create the window.")
+		messageBox("Không tạo được cửa sổ.")
 		return
 	}
 	trayIcon = icon

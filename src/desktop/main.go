@@ -113,7 +113,7 @@ func main() {
 		xn = "xray.exe"
 	}
 	flag.StringVar(&webroot, "webroot", filepath.Join(base, "webroot"), "WebUI directory")
-	flag.StringVar(&dataDir, "data", filepath.Join(cfgDir, "magic_v2ray"), "data directory")
+	flag.StringVar(&dataDir, "data", filepath.Join(cfgDir, "vpn_by_anh_du"), "data directory")
 	flag.StringVar(&xrayBin, "xray", filepath.Join(base, xn), "Xray binary (wintun.dll next to it on Windows)")
 	frontFlags()
 	flag.Parse()
