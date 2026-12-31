@@ -3,6 +3,7 @@
 (function () {
     'use strict';
     var $ = function (id) { return document.getElementById(id); };
+    var PC = !!(window.MV_REMOTE && MV_REMOTE.info && MV_REMOTE.info.platform === 'pc'), TAP = PC ? 'Bấm' : 'Chạm';   // bản Windows
     var KEY = 'ad_usage_v1', KEEP_DAYS = 400;
     var state = 'stopped', since = 0, pendingUntil = 0, hist = [], prev = null, busy = false;
 
@@ -113,7 +114,7 @@
     // ---- Thống kê
     var period = 'day';
     window.adPeriod = function (p) {
-        period = p; $('ad-st-pick').textContent = 'Chạm vào cột để xem chi tiết';
+        period = p; $('ad-st-pick').textContent = TAP + ' vào cột để xem chi tiết';
         ['day', 'week', 'month'].forEach(function (x) { $('ad-p-' + x).classList.toggle('active', x === p); });
         stats();
     };
@@ -231,7 +232,7 @@
     };
     function share() {
         var box = $('shizuku-share-box');
-        $('ad-share-none').hidden = !!box && box.style.display !== 'none';
+        $('ad-share-none').hidden = !PC && !!box && box.style.display !== 'none';
         $('ad-share-tether').hidden = MV_NONROOT;
     }
     window.adOpen = function (id, target) {
@@ -254,7 +255,7 @@
         $('ad-state').textContent = wait ? 'Đang xử lý…' : on ? 'Đã kết nối' : 'Chưa kết nối';
         $('ad-stage').className = 'ad-stage ' + (wait ? 'wait' : on ? 'on' : 'off');
         document.body.classList.toggle('ad-on', on && !wait);
-        $('ad-hint').textContent = wait ? 'Chờ một chút' : on ? 'Thời gian ' : curNode() ? 'Chạm vào nút để bật VPN' : 'Thêm link VPN để bắt đầu';
+        $('ad-hint').textContent = wait ? 'Chờ một chút' : on ? 'Thời gian ' : curNode() ? TAP + ' vào nút để bật VPN' : 'Thêm link VPN để bắt đầu';
         if (!on) pingShow(null, '—');
         var n = curNode();
         $('ad-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn máy chủ';
@@ -346,6 +347,7 @@
         // the sharing box lives in its own tab now; its ids and handlers stay the same
         var sb = $('shizuku-share-box'); if (sb) $('ad-share-slot').append(sb);
         document.body.classList.add('ad-home-on');
+        if (PC) pc();
         var nt = $('ad-notif'), kk = window.ksu;
         if (kk && typeof kk.setNotifTraffic === 'function') {
             try { nt.checked = !!kk.getNotifTraffic(); } catch (e) { /* keep off */ }
@@ -355,6 +357,15 @@
         servers(); paint(); usage(); drawLive();
         setInterval(poll, 1000);
         setInterval(function () { if (onHome()) { paint(); if (tab() === 'tab-dashboard') adPing(false); } }, 1000);
+    }
+    // Bản Windows: bỏ các mục chỉ Android mới có, đổi câu chữ và hình cho máy tính
+    function pc() {
+        document.body.classList.add('ad-pc');
+        document.querySelectorAll('.ad-row[onclick*="tab-access"]').forEach(function (b) { b.classList.add('ad-noPc'); });
+        $('ad-st-pick').textContent = 'Bấm vào cột để xem chi tiết';
+        $('ad-share-none').textContent = 'Bản máy tính chưa phát wifi qua VPN được. Có thể chia sẻ bằng proxy bên dưới.';
+        document.querySelector('#tab-me .ad-row[onclick*="tab-network"] small').textContent = 'Chọn card mạng, IPv6';
+        document.querySelector('.ad-path .ad-end svg').innerHTML = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>';
     }
     window.adDebug = { nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };
 })();
