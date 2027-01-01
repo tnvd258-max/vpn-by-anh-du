@@ -6,6 +6,7 @@ import (
 	goerrors "errors"
 	"io"
 	"math/big"
+	"strings"
 	"sync"
 
 	"github.com/xtls/xray-core/app/outbound"
@@ -13,6 +14,7 @@ import (
 	"github.com/xtls/xray-core/app/proxyman"
 	"github.com/xtls/xray-core/app/stats"
 	"github.com/xtls/xray-core/common"
+	"github.com/xtls/xray-core/common/activity"
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/common/dice"
 	"github.com/xtls/xray-core/common/errors"
@@ -76,6 +78,16 @@ type CreateProxy func(context.Context, *serial.TypedMessage) (proxy.Outbound, pr
 // NewHandler creates a new Handler based on the given configuration.
 func NewHandler(ctx context.Context, config *configpb.OutboundHandlerConfig, pm *policy.Instance, sm *stats.Instance, create CreateProxy) (outbound.Handler, error) {
 	uplinkCounter, downlinkCounter := getStatCounter(pm, sm, config.Tag)
+	if strings.HasPrefix(config.Tag, activity.Prefix) { // the auto-switch judges the server by its traffic
+		up, down := &activity.Counter{Tag: config.Tag}, &activity.Counter{Tag: config.Tag, Down: true}
+		if uplinkCounter != nil {
+			up.Next = uplinkCounter
+		}
+		if downlinkCounter != nil {
+			down.Next = downlinkCounter
+		}
+		uplinkCounter, downlinkCounter = up, down
+	}
 	h := &Handler{
 		tag:             config.Tag,
 		UplinkCounter:   uplinkCounter,
@@ -194,6 +206,7 @@ func (h *Handler) Dispatch(ctx context.Context, link *buf.Link) {
 		link.Writer = &buf.EndpointOverrideWriter{Writer: link.Writer, Dest: ob.Target.Address, OriginalDest: ob.OriginalTarget.Address}
 	}
 
+	activity.Ask(h.tag)
 	err := h.Proxy.Process(ctx, link)
 	if !stop() {
 		return
@@ -214,6 +227,7 @@ func (h *Handler) Dispatch(ctx context.Context, link *buf.Link) {
 	if err != nil {
 		// Ensure outbound ray is properly closed.
 		err := errors.New("failed to process outbound traffic").Base(err)
+		activity.Fail(h.Tag())
 		session.SubmitOutboundErrorToOriginator(ctx, err)
 		errors.LogInfo(ctx, err.Error())
 		common.Interrupt(writer)
