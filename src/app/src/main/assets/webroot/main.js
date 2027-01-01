@@ -633,7 +633,10 @@ function applyActiveConfig(options = {}) {
         rawUri = node.rawUri;
     }
 
-    const res = resolveXrayConfigChecked(rawUri);
+    window._adAuto = window.adAutoUris ? adAutoUris(rawUri) : null;
+    let res;
+    try { res = resolveXrayConfigChecked(rawUri); } finally { window._adAuto = null; }
+    if (!res.ok && window.adAutoUris) res = resolveXrayConfigChecked(rawUri);
     if (!res.ok) {
         showToast(t('toast_config_invalid', { reason: res.error }), 'error');
         if (onDone) onDone(false);
@@ -2194,11 +2197,17 @@ function _resolveXrayConfig(rawUri) {
             rawUri = members[0].rawUri;
         }
     }
+    const auto = !genSettings.activeGroupId && window._adAuto;
+    if (auto) {
+        genSettings.policyGroupsResolved = genSettings.policyGroupsResolved.concat({ id: 'auto', type: 'failover', uris: auto });
+        genSettings.activeGroupId = 'auto';
+    }
     if (rawUri && rawUri.startsWith('chain://')) {
         config_json = convert_chain_hops_to_xray_json(parseChainHops(rawUri), genSettings, MV_NONROOT);
     } else {
         config_json = convert_uri_to_xray_json(rawUri, genSettings, MV_NONROOT);
     }
+    if (auto) config_json = adAutoTune(config_json);
     return config_json;
 }
 

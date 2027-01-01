@@ -41,7 +41,8 @@
         'ad-scan': 'ad-scan-x',
         'ad-qr': 'ad-qr-x',
         'ad-acc': 'ad-acc-x',
-        'ad-qt': 'ad-qt-x'
+        'ad-qt': 'ad-qt-x',
+        'ad-hi': 'ad-hi-x'
     };
     var OVERLAYS = Object.keys(CLOSE_FN).concat(Object.keys(CLOSE_BTN));   // loading-overlay is never dismissible
 

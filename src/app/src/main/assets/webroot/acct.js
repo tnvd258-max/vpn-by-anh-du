@@ -68,7 +68,7 @@
     async function auth() {
         if (token && Date.now() < token.end) return token.t;
         if (!refreshing) refreshing = call('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: acc.refresh }).then(took, function (e) {
-            if (e.code && !/^(net|rate|down)$/.test(e.code)) { shared([]); acc = null; token = null; keep(); draw(); throw err('Phiên đăng nhập đã hết. Hãy đăng nhập lại.', 'out'); }
+            if (e.code && !/^(net|rate|down)$/.test(e.code)) { if (must) stopVpn(); shared([]); acc = null; token = null; keep(); draw(); throw err('Phiên đăng nhập đã hết. Hãy đăng nhập lại.', 'out'); }
             throw e;
         }).finally(function () { refreshing = null; });
         await refreshing;
@@ -94,7 +94,7 @@
         return { v: 1, n: devName(), i: local('ad_install'), s: x.scopes, f: [x.format, x.version], a: activeConfig || null, u: slim(adUsage.get()) };
     }
     function sum(u) { var n = 0; Object.keys(u || {}).forEach(function (k) { n += (u[k].d || 0) + (u[k].u || 0); }); return Math.round(n); }
-    function out(m) { shared([]); acc = null; token = null; devs = null; keep(); draw(); adStats(); showToast(m, 'error'); }
+    function out(m) { if (must) stopVpn(); shared([]); acc = null; token = null; devs = null; keep(); draw(); adStats(); showToast(m, 'error'); }
     // Số theo giờ chỉ cần cho hôm nay và hôm qua; bỏ phần cũ để mỗi lần gửi chỉ vài KB
     function slim(u) {
         var ks = Object.keys(u).sort(), o = {};
@@ -134,9 +134,10 @@
         var lost = was.filter(function (o) { return !nodes.some(function (n) { return n.id === o.id; }); }), id = (activeConfig || '').indexOf(SC + ':') === 0 ? activeConfig.slice(SC.length + 1) : '';
         var a = id && was.find(function (n) { return n.id === id; }), b = id && nodes.find(function (n) { return n.id === id; });
         if (nodes.length) profiles[SC] = { url: null, nodes: nodes }; else delete profiles[SC];
-        if (id && !b) { activeConfig = null; saveActiveConfig(); }
+        var next = id && !b && window.adAutoNext ? adAutoNext() : null;
+        if (id && !b) { activeConfig = next; saveActiveConfig(); }
         if (was.length || nodes.length) { saveProfiles(); renderProfiles(); }
-        if (id && (!b || a && a.rawUri !== b.rawUri)) updateStatusDisplay(function (s, errno) { if (errno !== 0) return; if (b) applyActiveConfig(); else toggleService('stop'); });
+        if (id && (!b || a && a.rawUri !== b.rawUri)) updateStatusDisplay(function (s, errno) { if (errno !== 0) return; if (b || next) applyActiveConfig(); else toggleService('stop'); });
         if (lost.length) showToast(lost.length === 1 ? 'Server "' + lost[0].name + '" đã bị thu hồi' : lost.length + ' server đã bị thu hồi', 'info');
         else if (fresh) showToast(fresh === 1 ? 'Bạn vừa nhận server "' + nodes.find(function (n) { return !was.some(function (o) { return o.id === n.id; }); }).name + '"' : 'Bạn vừa nhận ' + fresh + ' server mới', 'success');
         return nodes.length;
@@ -332,7 +333,7 @@
     function qmsg(m, bad) { var e = $('ad-qt-msg'); e.textContent = m || ''; e.className = bad ? 'bad' : ''; }
     async function act(f, done) {
         if (qtBusy) return; qtBusy = true; qmsg('Đang xử lý…'); $('ad-qt').classList.add('busy');
-        try { if (f) await f(); qt = await rpc('qt_xem'); qmsg(done || ''); } catch (e) { qmsg(e.nice ? e.message : 'Có lỗi: ' + (e && e.message || e), true); }
+        try { if (f) await f(); var two = await Promise.all([rpc('qt_xem'), rpc('qt_ds_loi_chao')]); qt = two[0]; hiList = two[1] || []; if (window.adHiFetch) adHiFetch(true); qmsg(done || ''); } catch (e) { qmsg(e.nice ? e.message : 'Có lỗi: ' + (e && e.message || e), true); }
         finally { qtBusy = false; $('ad-qt').classList.remove('busy'); drawQt(); }
     }
     window.adManage = function () { $('ad-qt').style.display = 'flex'; qmsg(''); drawQt(); act(); };
@@ -350,11 +351,11 @@
     function people() { return qt.tv.filter(function (m) { return m.email !== acc.email; }); }
     function drawQt() {
         var box = $('ad-qt-list'); box.textContent = '';
-        ['tv', 'sv'].forEach(function (x) { $('ad-qt-' + x).classList.toggle('active', x === qtTab); });
+        ['tv', 'sv', 'lc'].forEach(function (x) { $('ad-qt-' + x).classList.toggle('active', x === qtTab); });
         $('ad-qt-q').hidden = qtTab !== 'tv' || !qt || people().length < 6;
         if (!qt || !acc) return;
-        $('ad-qt-tv').textContent = 'Thành viên (' + people().length + ')'; $('ad-qt-sv').textContent = 'Đã chia sẻ (' + qt.sv.length + ')';
-        if (qtTab === 'tv') members(box); else servers(box);
+        $('ad-qt-tv').textContent = 'Thành viên (' + people().length + ')'; $('ad-qt-sv').textContent = 'Server (' + qt.sv.length + ')';
+        if (qtTab === 'tv') members(box); else if (qtTab === 'sv') servers(box); else hellos(box);
     }
     function members(box) {
         var q = $('ad-qt-q').value.trim().toLowerCase(), list = people().filter(function (m) { return m.email.toLowerCase().indexOf(q) >= 0; });
@@ -404,6 +405,44 @@
         var t = function (f) { return size(k.reduce(function (a, d) { return a + (d[f] || 0); }, 0)); };
         return 'Hôm nay ' + t('hom') + ' · Tháng này ' + t('thang');
     }
+    // Lời chào riêng: viết ở đây, mọi máy đọc về. Không có câu nào đúng ngày thì app dùng lời mặc định.
+    var hiList = [], hiEd = null;
+    function dm(s) { var a = s.split('-'); return +a[2] + '/' + +a[1] + '/' + a[0]; }
+    function fieldOf(label, tag, val, max) {
+        var l = el('label', 'ad-hifield'), i = el(tag); l.append(el('span', '', label), i); if (max) i.maxLength = max; i.value = val || ''; l.input = i; return l;
+    }
+    function hellos(box) {
+        var today = dayKey(new Date()), live = hiList.filter(function (h) { return h.tu <= today && today <= h.den; }).sort(function (a, b) { return a.sua < b.sua ? 1 : -1; })[0];
+        if (!hiEd) {
+            var add = btn('Viết lời chào mới', '', function () { hiEd = { id: null, t: '', b: '', tu: today, den: today }; qmsg(''); drawQt(); }); add.className = 'ad-paste ad-soft'; box.append(add);
+            box.append(el('p', 'ad-hinote', live ? 'Mọi người đang thấy: ' + live.tieu_de : 'Chưa có lời chào riêng cho hôm nay, app đang dùng lời mặc định.'));
+            hiList.forEach(function (h) {
+                var it = el('div', 'ad-dev' + (live && live.id === h.id ? ' me' : '')), a = el('div', 'ad-devact');
+                it.append(el('b', '', h.tieu_de), el('small', '', (live && live.id === h.id ? 'Đang hiện' : h.den < today ? 'Đã hết hạn' : h.tu > today ? 'Sắp tới' : 'Đang bị câu mới hơn che') + ' · ' + (h.tu === h.den ? dm(h.tu) : dm(h.tu) + ' đến ' + dm(h.den))), el('span', '', h.noi_dung));
+                a.append(btn('Xem thử', '', function () { adHiShow(h.tieu_de, h.noi_dung); }), btn('Sửa', '', function () { hiEd = { id: h.id, t: h.tieu_de, b: h.noi_dung, tu: h.tu, den: h.den }; qmsg(''); drawQt(); }),
+                    btn('Xóa', 'bad', async function () {
+                        if (!await showConfirm('Xóa lời chào "' + h.tieu_de + '"? Nếu không còn câu nào đúng ngày, app hiện lại lời mặc định.', { okText: 'Xóa' })) return;
+                        act(function () { return rpc('qt_xoa_loi_chao', { p_id: h.id }); }, 'Đã xóa.');
+                    }));
+                it.append(a); box.append(it);
+            });
+            return;
+        }
+        var f = el('form', 'ad-hiform'), t = fieldOf('Tiêu đề', 'input', hiEd.t, 60), b = fieldOf('Lời chào', 'textarea', hiEd.b, 300), d1 = fieldOf('Từ ngày', 'input', ''), d2 = fieldOf('Đến hết ngày', 'input', ''), two = el('div', 'ad-hi2'), ok = el('button', 'ad-paste', 'Lưu và hiện cho mọi người'), acts = el('div', 'ad-devact');
+        t.input.placeholder = 'Ví dụ: Chúc mừng năm mới!'; b.input.placeholder = 'Ví dụ: Chúc bạn dùng vui vẻ nhé'; b.input.rows = 4; d1.input.type = d2.input.type = 'date'; d1.input.value = hiEd.tu; d2.input.value = hiEd.den; ok.type = 'submit'; two.append(d1, d2);
+        var read = function () { hiEd = { id: hiEd.id, t: t.input.value.trim(), b: b.input.value.trim(), tu: d1.input.value, den: d2.input.value }; };
+        d1.input.onchange = function () { if (d2.input.value < d1.input.value) d2.input.value = d1.input.value; };
+        acts.append(btn('Xem thử', '', function () { read(); if (!hiEd.t || !hiEd.b) return qmsg('Nhập tiêu đề và lời chào trước đã.', true); qmsg(''); adHiShow(hiEd.t, hiEd.b); }), btn('Hủy', 'bad', function () { hiEd = null; qmsg(''); drawQt(); }));
+        f.append(t, b, two, ok, acts); f.onsubmit = function (e) {
+            e.preventDefault(); read();
+            var bad = !hiEd.t ? 'Nhập tiêu đề.' : !hiEd.b ? 'Nhập lời chào.' : !hiEd.tu || !hiEd.den ? 'Chọn đủ ngày bắt đầu và ngày kết thúc.' : hiEd.den < hiEd.tu ? 'Ngày kết thúc đang trước ngày bắt đầu.' : hiEd.den < today ? 'Ngày kết thúc đã qua rồi.' : ''; if (bad) return qmsg(bad, true);
+            var v = hiEd; act(async function () { await rpc('qt_loi_chao', { p_id: v.id, p_t: v.t, p_b: v.b, p_tu: v.tu, p_den: v.den }); hiEd = null; }, 'Đã lưu.');
+        };
+        box.append(f);
+    }
+    // ai cũng đọc được, không cần đăng nhập
+    window.adHiLoad = function () { return call('POST', '/rest/v1/rpc/xem_loi_chao', {}); };
+
     function servers(box) {
         if (!qt.sv.length) box.append(el('p', '', 'Chưa chia sẻ server nào. Vào Thành viên, chọn một người rồi bấm Gửi.'));
         qt.sv.forEach(function (s) {
@@ -422,6 +461,24 @@
         });
     }
 
+    // ---- bắt buộc đăng nhập: chưa có tài khoản trên máy thì chỉ thấy trang này (bản Windows không dùng)
+    var must = !(window.MV_REMOTE && MV_REMOTE.info && MV_REMOTE.info.platform === 'pc'), gated = false;
+    window.adGated = function () { return gated; };
+    function gate() {
+        var g = $('ad-gate'), on = must && !acc, was = gated; if (!g) return;
+        if (on !== was) {
+            gated = on; g.style.display = on ? 'block' : 'none'; document.body.classList.toggle('ad-gated', on);
+            (on ? $('ad-gate-slot') : document.querySelector('#ad-acc .ad-accbox')).append($('ad-acc-out'), $('ad-acc-msg'));
+            document.querySelectorAll('body > header, body > .container, body > .ad-nav, .ad-nav').forEach(function (e) { e.inert = on; });
+            if (on) { $('ad-acc').style.display = $('ad-qt').style.display = 'none'; g.scrollTop = 0; } else { switchTab('tab-dashboard'); if (window.adHiAfter) adHiAfter(); }
+        }
+        if (!on) return;
+        $('ad-gate-t').textContent = isNew ? 'Tạo tài khoản' : 'Đăng nhập để dùng app';
+        $('ad-gate-hint').textContent = isNew ? '' : 'Quên mật khẩu thì không lấy lại được. Hãy tạo tài khoản mới bằng email khác, link đang có trên máy này vẫn giữ nguyên.';
+        updateStatusDisplay(function (s, errno) { $('ad-gate-off').hidden = errno !== 0; });
+    }
+    function stopVpn() { updateStatusDisplay(function (s, errno) { if (errno === 0) toggleService('stop'); }); }
+
     // ---- giao diện
     function msg(m, bad) { var e = $('ad-acc-msg'); e.textContent = m || ''; e.className = bad ? 'bad' : ''; }
     function when(t) { var d = new Date(t), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + ' ngày ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
@@ -438,14 +495,15 @@
         $('ad-acc-pass2').hidden = !isNew; $('ad-acc-pass').autocomplete = isNew ? 'new-password' : 'current-password';
         $('ad-acc-warn').hidden = !isNew;
         if (acc) { $('ad-acc-mail').textContent = acc.email; $('ad-acc-when').textContent = row.querySelector('small').textContent; }
+        if (!busy || !acc) gate();
     }
-    window.adAccount = function () { isNew = false; msg(''); draw(); drawDevs(); $('ad-acc').style.display = 'flex'; showDevs(); };
-    function hide() { $('ad-acc').style.display = 'none'; $('ad-acc-pass').value = $('ad-acc-pass2').value = ''; }
+    window.adAccount = function () { if (gated) return; isNew = false; msg(''); draw(); drawDevs(); if (gated) return; $('ad-acc').style.display = 'flex'; showDevs(); };
+    function hide() { gate(); $('ad-acc').style.display = 'none'; $('ad-acc-pass').value = $('ad-acc-pass2').value = ''; }
     async function run(text, f) {
         if (busy) return;
-        busy = true; msg(text); var bs = $('ad-acc').querySelectorAll('button:not(#ad-acc-x)'); bs.forEach(function (b) { b.disabled = true; });
+        busy = true; msg(text); var bs = document.querySelectorAll('#ad-acc button:not(#ad-acc-x), #ad-gate button'), g0 = gated; bs.forEach(function (b) { b.disabled = true; });
         try { await f(); } catch (e) { msg(e.nice ? e.message : 'Có lỗi: ' + (e && e.message || e), true); }
-        finally { busy = false; bs.forEach(function (b) { b.disabled = false; }); }
+        finally { busy = false; bs.forEach(function (b) { b.disabled = false; }); if (g0 && acc && gated) { showToast('Đã đăng nhập. ' + $('ad-acc-msg').textContent, 'info'); msg(''); hide(); } }
     }
     function submit(ev) {
         ev.preventDefault();
@@ -487,20 +545,20 @@
     }
     function init() {
         if (!$('ad-acc')) return;
-        if (!/^https:/.test(URL_) || !window.crypto || !crypto.subtle || typeof httpRequest !== 'function') { $('ad-acc-card').hidden = true; return; }
-        $('ad-acc-x').onclick = hide;
+        if (!/^https:/.test(URL_) || !window.crypto || !crypto.subtle || typeof httpRequest !== 'function') { must = false; $('ad-acc-card').hidden = true; return; }
+        $('ad-acc-x').onclick = hide; $('ad-gate-off').onclick = function () { toggleService('stop'); setTimeout(gate, 1500); };
         $('ad-qt-x').onclick = function () { $('ad-qt').style.display = 'none'; };
         $('ad-acc-out').onsubmit = submit;
         $('ad-acc-swap').onclick = function () { isNew = !isNew; msg(''); draw(); };
         $('ad-acc-eye').onclick = function () { var on = $('ad-acc-pass').type === 'password'; ['ad-acc-pass', 'ad-acc-pass2'].forEach(function (i) { $(i).type = on ? 'text' : 'password'; }); this.textContent = on ? 'Ẩn' : 'Hiện'; };
         $('ad-acc-save').onclick = function () { msg('Đang đồng bộ…'); sync().then(function () { if (!acc) return; msg(failed ? 'Không kết nối được máy chủ tài khoản. Kiểm tra mạng rồi thử lại.' : 'Đã đồng bộ.', !!failed); devAt = 0; showDevs(); }); };
         $('ad-acc-logout').onclick = async function () {
-            if (!await showConfirm('Đăng xuất? Link của bạn trên máy này vẫn còn, nhưng sẽ không đồng bộ nữa. Server được chia sẻ sẽ bị gỡ, đăng nhập lại là có.')) return;
-            run('', async function () { try { await call('POST', '/auth/v1/logout?scope=local', {}, await auth()); } catch (e) { /* vẫn đăng xuất trên máy */ } shared([]); acc = null; token = null; devs = null; keep(); draw(); hide(); chips(); adStats(); showToast('Đã đăng xuất', 'info'); });
+            if (!await showConfirm(must ? 'Đăng xuất? VPN sẽ ngắt và phải đăng nhập lại mới dùng được app. Link trên máy này vẫn còn.' : 'Đăng xuất? Link của bạn trên máy này vẫn còn, nhưng sẽ không đồng bộ nữa. Server được chia sẻ sẽ bị gỡ, đăng nhập lại là có.')) return;
+            run('', async function () { try { await call('POST', '/auth/v1/logout?scope=local', {}, await auth()); } catch (e) { /* vẫn đăng xuất trên máy */ } if (must) stopVpn(); shared([]); acc = null; token = null; devs = null; keep(); draw(); hide(); chips(); adStats(); showToast('Đã đăng xuất', 'info'); });
         };
         $('ad-acc-del').onclick = async function () {
             if (!await showConfirm('Xóa tài khoản và bản lưu trên mạng? Không khôi phục được. Dữ liệu trên máy này vẫn còn.', { okText: 'Xóa' })) return;
-            run('Đang xóa…', async function () { await call('POST', '/rest/v1/rpc/xoa_tai_khoan', {}, await auth()); shared([]); acc = null; token = null; devs = null; keep(); draw(); hide(); chips(); adStats(); showToast('Đã xóa tài khoản', 'info'); });
+            run('Đang xóa…', async function () { await call('POST', '/rest/v1/rpc/xoa_tai_khoan', {}, await auth()); if (must) stopVpn(); shared([]); acc = null; token = null; devs = null; keep(); draw(); hide(); chips(); adStats(); showToast('Đã xóa tài khoản', 'info'); });
         };
         draw();
         var ready = window.sioAfterReload;      // main.js gọi khi đã đọc xong dữ liệu trên máy; trước đó không được đồng bộ

@@ -191,7 +191,7 @@
     function info() {
         var n = curNode();
         $('ad-st-time').textContent = $('ad-time').textContent || 'Chưa kết nối';
-        $('ad-st-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn';
+        var u = n && nowNode(); $('ad-st-node').textContent = u ? u.name : n ? getActiveNodeLabel() : 'Chưa chọn';
         $('ad-st-proto').textContent = n ? (n.protocol || '').toUpperCase() : '—';
     }
 
@@ -201,7 +201,7 @@
     function ms(r) { var m = r && /(\d+)\s*ms/i.exec(r.text); return m ? +m[1] : null; }
     function servers() {
         var box = $('ad-sv-list'); if (!box) return;
-        var cats = Object.keys(profiles), q = $('ad-sv-q').value.trim().toLowerCase();
+        var cats = Object.keys(profiles);
         if (group && cats.indexOf(group) < 0) group = '';
         $('ad-sv-sub').textContent = (state === 'running' ? 'Đã kết nối' : 'Chưa kết nối') + ' · ' + nodeCount() + ' máy chủ';
         var seg = $('ad-sv-groups'); seg.textContent = ''; seg.hidden = cats.length < 2;
@@ -215,7 +215,7 @@
             if (group && c !== group) return;
             (profiles[c].nodes || []).forEach(function (n) {
                 var r = _probeResults.get(_pingKey(c, n.id)), v = ms(r), h = r && health.get(_pingKey(c, n.id)), dead = !!h && h.r === r && !h.ok, live = !!h && h.r === r && h.ok;
-                if (q && (n.name + ' ' + n.address).toLowerCase().indexOf(q) < 0) return;
+                var o = seen(n.rawUri); if (o) { dead = !o.ok; live = o.ok; v = o.ok ? o.ms : null; }
                 if (filter === 'fast' && !(v !== null && v <= 150)) return;
                 if (filter === 'none' && (v !== null || dead)) return;
                 if (filter === 'dead' && !dead) return;
@@ -223,9 +223,9 @@
                 b.type = 'button'; b.className = 'ad-node-card' + (sel ? ' sel' : ''); b.setAttribute('aria-pressed', sel);
                 if (!_isGroupNode(n)) b.append(_mkFlagImg(n));
                 nm.textContent = n.name || n.address;
-                mt.textContent = (sel ? 'Đang chọn · ' : '') + (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + (c === window.adShared ? 'Được chia sẻ' : n.address));
+                mt.textContent = (o && o.now ? 'Đang dùng · ' : sel ? 'Đang chọn · ' : '') + (n.protocol || '').toUpperCase() + (_isGroupNode(n) || n.protocol === 'chain' ? '' : ' · ' + (c === window.adShared ? 'Được chia sẻ' : n.address));
                 t.append(nm, mt);
-                p.textContent = dead ? 'Die' : r ? r.text : '— ms'; if (r) p.style.color = r.color; if (live || dead) p.className = live ? 'live' : 'dead';
+                p.textContent = dead ? 'Die' : o ? o.ms + 'ms' : r ? r.text : '— ms'; if (o) p.style.color = dead ? PING_RED : PING_GREEN; else if (r) p.style.color = r.color; if (live || dead) p.className = live ? 'live' : 'dead';
                 b.append(t, p);
                 b.onclick = function () { if (!sel) selectNode(c, n.id); };
                 var wrap = document.createElement('div'); wrap.className = 'ad-node-wrap'; wrap.append(b);
@@ -236,6 +236,7 @@
                 box.append(wrap);
             });
         });
+        autoText();
         if (!box.childNodes.length) {
             var e = document.createElement('p'); e.className = 'ad-none';
             e.textContent = nodeCount() ? 'Không có máy chủ nào khớp bộ lọc.' : 'Chưa có máy chủ. Dán link VPN hoặc quét mã QR để thêm.';
@@ -243,7 +244,6 @@
         }
     }
     window.adFilter = function (f) { filter = f; servers(); };
-    window.adSearch = servers;
     window.adPingAll = function () {
         var c = Object.keys(profiles).filter(function (x) { return (!group || x === group) && (profiles[x].nodes || []).length; });
         if (!c.length) return showToast('Chưa có máy chủ để kiểm tra', 'error');
@@ -273,6 +273,101 @@
             showToast(ok + '/' + list.length + ' máy chủ còn sống' + (cur ? '. Máy chủ đang chọn đã die, hãy đổi máy khác' : ''), ok === list.length ? 'success' : 'info');
         } finally { checking = false; $('ad-check').disabled = false; btn.textContent = old; later(); }
     };
+    // ---- Tự chuyển server khi die. Lõi Xray giữ sẵn mọi server trong một cấu hình, tự đo mỗi 10 giây (20 giây khi trông trên 5 server, cho đỡ tốn) và gửi kết nối mới
+    // qua server sống đầu tiên trong danh sách (server đang chọn đứng đầu), nên chạy cả khi app đã đóng và VPN không phải tắt.
+    // Tất cả cùng die: vẫn giữ VPN, vẫn đo tiếp, server nào sống lại là dùng ngay.
+    var AKEY = 'ad_auto_v1', CAP = 10, auto = { on: false, list: [], n: 0 }, obs = null, obsBusy = false, obsAt = 0, lastNow = '', fitTm = 0;
+    try { var as = JSON.parse(localStorage.getItem(AKEY)); if (as && Array.isArray(as.list)) auto = { on: !!as.on, list: as.list, n: as.n || 0 }; } catch (e) { /* chưa dùng lần nào */ }
+    function keepAuto() { try { localStorage.setItem(AKEY, JSON.stringify(auto)); } catch (e) { /* đầy bộ nhớ */ } }
+    function pool() {
+        var r = [], had = {};
+        Object.keys(profiles).forEach(function (c) { (profiles[c].nodes || []).forEach(function (n) {
+            if (!n.rawUri || _isGroupNode(n) || had[n.rawUri]) return; had[n.rawUri] = 1;
+            var k = _pingKey(c, n.id), p = _probeResults.get(k), h = health.get(k);
+            r.push({ u: n.rawUri, c: c, n: n, v: h && h.r === p && !h.ok ? 1e9 : ms(p) === null ? 1e6 : ms(p) });
+        }); });
+        return r;
+    }
+    function fits(raw, all) {
+        var has = {}; all.forEach(function (x) { has[x.u] = 1; });
+        return auto.list[0] === raw && auto.list.every(function (u) { return has[u]; }) && (auto.list.length >= CAP || auto.n === all.length);
+    }
+    window.adAutoUris = function (raw) {
+        if (!auto.on || advSettings.proMode || !raw) return null;
+        var all = pool(); if (all.length < 2 || !all.some(function (x) { return x.u === raw; })) return null;
+        if (!fits(raw, all)) {
+            var cat = all.find(function (x) { return x.u === raw; }).c, list = [];
+            all.sort(function (a, b) { return (b.u === raw) - (a.u === raw) || a.v - b.v || (b.c === cat) - (a.c === cat); });
+            for (var i = 0; i < all.length && list.length < CAP; i++) if (_nodeUriToTaggedOutbounds(all[i].u, 'x', 'y', {})) list.push(all[i].u);
+            auto.list = list; auto.n = all.length; keepAuto();
+        }
+        obs = null; lastNow = '';
+        return auto.list.length > 1 && auto.list[0] === raw ? auto.list : null;
+    };
+    function api() { return { ip: SOCKS_TEST_ADDR === '127.17.1.4' ? '127.17.1.5' : '127.17.1.4', port: SOCKS_TEST_PORT }; }
+    window.adAutoTune = function (text) {
+        var c = JSON.parse(text); if (c.error) return text;
+        if (c.observatory) { c.observatory.probeInterval = auto.list.length > 5 ? '20s' : '10s'; c.observatory.probeUrl = 'http://www.gstatic.com/generate_204'; }
+        // luật cuối: thứ gì chưa khớp luật nào (truy vấn DNS của lõi) cũng đi qua server sống, không rơi về server đang chọn
+        if (c.routing && c.routing.balancers) c.routing.rules.push({ type: 'field', network: 'tcp,udp', balancerTag: 'pgb-auto' });
+        c.api = { tag: 'api', listen: api().ip + ':' + api().port, services: ['ObservatoryService'] };      // chỉ để app đọc server nào sống
+        return JSON.stringify(c);
+    };
+    // server bị thu hồi khi đang dùng: có server khác thì chuyển sang, khỏi tắt VPN
+    window.adAutoNext = function () {
+        if (!auto.on || advSettings.proMode) return null;
+        var all = pool().sort(function (a, b) { var x = seen(a.u), y = seen(b.u); return (y ? y.ok : 0) - (x ? x.ok : 0) || a.v - b.v; });
+        return all.length ? all[0].c + ':' + all[0].n.id : null;
+    };
+    // Thiết lập "Áp dụng proxy theo mạng": đang ở mạng không chọn thì lưu lượng đi thẳng, server sống hay die không liên quan
+    function offNet() {
+        var t = (navigator.connection || {}).type, m = +advSettings.networkMode || 0;
+        return state !== 'running' ? '' : m === 2 && t === 'wifi' ? 'Đang dùng Wi-Fi, không đi qua VPN' : m === 1 && t === 'cellular' ? 'Đang dùng dữ liệu di động, không đi qua VPN' : '';
+    }
+    function seen(u) { return !offNet() && auto.on && state === 'running' && obs && obs[u] || null; }
+    function fit() {        // thêm / xóa server khi đang bật: nạp lại danh sách
+        clearTimeout(fitTm); if (!auto.on) return;
+        fitTm = setTimeout(function () {
+            var n = curNode(); if (!n || _isGroupNode(n) || advSettings.proMode || extState().active) return;
+            var all = pool(); if (!fits(n.rawUri, all) && (all.length > 1 || auto.list.length > 1)) { if (all.length < 2) { auto.list = [n.rawUri]; auto.n = all.length; keepAuto(); } applyActiveConfig(); }
+        }, 1500);
+    }
+    function autoText() {
+        var b = $('ad-auto'), e = $('ad-auto-t'); if (!b) return; b.checked = auto.on;
+        var now = nowNode(), n = curNode(), off = offNet(), none = auto.on && state === 'running' && obs && !now;
+        e.textContent = !auto.on ? 'Server đang chọn die thì tự dùng server khác còn sống' : off ? off : none ? 'Mọi server đang die. VPN vẫn bật, server nào sống lại là tự dùng ngay'
+            : now && n && now.rawUri !== n.rawUri ? 'Server đang chọn die, đang dùng ' + now.name : 'Đang bật · trông ' + Math.min(CAP, Math.max(1, auto.list.length)) + ' server';
+    }
+    function nowNode() {
+        var u = !offNet() && auto.on && state === 'running' && obs && auto.list.find(function (x) { return obs[x] && obs[x].ok; }); if (!u) return null;
+        var p = pool().find(function (x) { return x.u === u; }); return p ? { name: p.n.name || p.n.address, rawUri: u, protocol: p.n.protocol } : null;
+    }
+    async function watch() {
+        if (!auto.on || state !== 'running' || document.hidden || obsBusy || auto.list.length < 2 || Date.now() - obsAt < 8000 || !(onHome() || tab() === 'tab-servers')) return;
+        obsBusy = true; obsAt = Date.now(); var list = auto.list;
+        try {
+            var out = await execShellAsync('timeout 4 ' + shQuote(MODDIR + '/bin/xhuskydg_helper') + ' obsprobe ' + api().ip + ':' + api().port + ' 2000 pg-auto-0- 2>/dev/null'), got = {}, any = false;
+            String(out || '').split('\n').forEach(function (l) { var f = l.trim().split('\t'), m = /^pg-auto-(\d+)-$/.exec(f[0]); if (m && list[m[1]]) { any = true; got[list[m[1]]] = { ok: f[1] === '1', ms: Math.max(1, +f[2] || 1) }; } });
+            if (!any || list !== auto.list) return;
+            obs = got; var now = nowNode(); if (now) got[now.rawUri].now = true;
+            if (now && lastNow && lastNow !== now.rawUri) showToast('Đã tự chuyển sang server ' + now.name, 'success');
+            if (now) lastNow = now.rawUri;
+            later(); paint();
+        } catch (e) { /* lần sau đo lại */ } finally { obsBusy = false; }
+    }
+    setInterval(watch, 2000);
+    window.adAuto = async function (on) {
+        if (on) {
+            var all = pool(), cur = curNode(), plain = function (u) { return isPlainVlessUri(u) || isPlainTrojanUri(u); };
+            var bad = advSettings.proMode ? 'Đang dùng chế độ chuyên nghiệp nên không bật được' : all.length < 2 ? 'Cần ít nhất 2 server mới tự chuyển được' : '';
+            if (bad) { autoText(); return showToast(bad, 'error'); }
+            var k = all.filter(function (x) { return plain(x.u); }).length;
+            if (k && !(cur && plain(cur.rawUri)) && !await showConfirm('Có ' + k + ' server không mã hóa dữ liệu. Tự chuyển có thể dùng cả các server đó. Vẫn bật?', { okText: 'Bật' })) { autoText(); return; }
+        }
+        auto.on = on; auto.list = []; auto.n = 0; obs = null; lastNow = ''; keepAuto(); autoText(); later();
+        if (curNode()) applyActiveConfig();
+        showToast(on ? 'Đã bật tự chuyển server' : 'Đã tắt tự chuyển server', 'success');
+    };
     window.adUpdateSubs = function () {
         var c = Object.keys(profiles).filter(function (x) { return (!group || x === group) && profiles[x].url; });
         if (!c.length) return showToast('Chưa có nhóm nào dùng link đăng ký', 'info');
@@ -280,7 +375,7 @@
     };
     var oldRender = window.renderProfiles, oldPing = window._setPingResult, svTimer = 0;
     function later() { clearTimeout(svTimer); svTimer = setTimeout(servers, 60); }
-    window.renderProfiles = function () { var r = oldRender.apply(this, arguments); later(); paint(); return r; };
+    window.renderProfiles = function () { var r = oldRender.apply(this, arguments); later(); paint(); fit(); return r; };
     window._setPingResult = function () { var r = oldPing.apply(this, arguments); later(); return r; };
 
     // ---- điều hướng
@@ -329,8 +424,9 @@
         $('ad-hint').textContent = wait ? 'Chờ một chút' : on ? 'Thời gian ' : curNode() ? 'Sẵn sàng kết nối' : 'Thêm link VPN để bắt đầu';
         if (!on) pingShow(null, '—');
         var n = curNode();
-        $('ad-node').textContent = n ? getActiveNodeLabel() : 'Chưa chọn máy chủ';
-        $('ad-node-meta').textContent = n ? 'Máy chủ hiện tại · ' + (n.protocol || '').toUpperCase() : 'Bấm Đổi để dán link VPN';
+        var using = n && nowNode(), moved = using && using.rawUri !== n.rawUri, off = n && offNet(), none = n && auto.on && state === 'running' && obs && !using;
+        $('ad-node').textContent = moved ? using.name : n ? getActiveNodeLabel() : 'Chưa chọn máy chủ';
+        $('ad-node-meta').textContent = off ? off : moved ? 'Tự chuyển vì ' + getActiveNodeLabel() + ' die' : none ? 'Mọi server đang die, app vẫn đang thử lại' : n ? 'Máy chủ hiện tại · ' + (n.protocol || '').toUpperCase() : 'Bấm Đổi để dán link VPN';
         clock(); info(); globeTick();
     }
 
@@ -485,5 +581,55 @@
         new MutationObserver(copy).observe(st, { childList: true, characterData: true, subtree: true });
         copy();
     }
-    window.adDebug = { nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };
+    // ---- Lời chào: mỗi lần mở hẳn app, và lần đầu sau 0 giờ. Thu về đa nhiệm rồi quay lại thì không hiện.
+    var HKEY = 'ad_hi_day', hiDay = '', HI = [
+        [5, 'sang', 'Chào buổi sáng!', ['Chúc bạn một ngày nhiều năng lượng, mạng mượt từ sáng tới tối.', 'Cà phê xong chưa? Bật lên là chạy, chúc bạn một ngày suôn sẻ.']],
+        [11, 'trua', 'Chào buổi trưa!', ['Nghỉ tay ăn trưa thôi. Xem phim, lướt mạng thoải mái nhé, chúc bạn dùng vui vẻ.', 'Nhớ ăn trưa đúng giờ. Chuyện mạng cứ để app lo.']],
+        [14, 'chieu', 'Chào buổi chiều!', ['Cố thêm chút nữa là hết ngày rồi. Chúc bạn dùng vui vẻ.', 'Chúc bạn buổi chiều nhẹ nhàng, mạng nhanh, việc cũng nhanh.']],
+        [18, 'toi', 'Chào buổi tối!', ['Hôm nay vất vả rồi. Thư giãn đi, chúc bạn dùng vui vẻ.', 'Phim hay, game mượt, mạng ổn. Chúc bạn một buổi tối thật vui.']],
+        [22, 'dem', 'Khuya rồi đó!', ['Dùng xong nhớ nghỉ sớm nhé. Chúc bạn ngủ ngon.', 'Lướt thêm chút cũng được, nhưng đừng thức khuya quá nha.']]
+    ];
+    function hello(d) {
+        var h = d.getHours(), x = HI[4]; HI.forEach(function (y) { if (h >= y[0]) x = y; });
+        if (d.getDate() === 1 && d.getMonth() === 0) return [h < 5 || h >= 18 ? 'dem' : x[1], 'Chúc mừng năm mới!', 'Cảm ơn bạn đã dùng app. Chúc bạn năm ' + d.getFullYear() + ' thật nhiều sức khỏe, niềm vui và mạng lúc nào cũng mượt.'];
+        if (h < 5) return ['dem', 'Ngày mới rồi!', 'Cảm ơn bạn đã ghé lại. Chúc bạn một ngày mới thật vui, mạng lúc nào cũng mượt.'];
+        return [x[1], x[2], x[3][Math.floor(Math.random() * x[3].length)]];
+    }
+    // Câu riêng do quản trị viết (lưu sẵn trên máy, mất mạng vẫn dùng được); không có câu nào đúng ngày thì lời mặc định
+    var HLIST = 'ad_hi_rieng', hiOwn = [], hiGot = 0, hiAuto = false, hiWait = false;
+    try { hiOwn = JSON.parse(localStorage.getItem(HLIST)) || []; } catch (e) { /* chưa có */ }
+    window.adHiFetch = async function (now) {
+        if (!window.adHiLoad || !now && Date.now() - hiGot < 36e5) return; hiGot = Date.now();
+        try {
+            var l = await adHiLoad(); if (!Array.isArray(l)) return;
+            hiOwn = l.filter(function (x) { return x && typeof x.t === 'string' && typeof x.b === 'string' && x.tu && x.den; }); localStorage.setItem(HLIST, JSON.stringify(hiOwn));
+            var o = hiAuto && $('ad-hi').style.display !== 'none' && own(new Date()); if (o) { $('ad-hi-t').textContent = o.t; $('ad-hi-b').textContent = o.b; }      // mạng chậm: câu về sau khi đã hiện
+        } catch (e) { hiGot = 0; /* mất mạng: dùng bản đã lưu */ }
+    };
+    function own(d) { var k = dayKey(d); return hiOwn.find(function (x) { return x.tu <= k && k <= x.den; }); }
+    window.adHiShow = function (t, b, sky) {
+        $('ad-hi-sky').className = 'ad-hisky ' + (sky || hello(new Date())[0]); $('ad-hi-t').textContent = t; $('ad-hi-b').textContent = b; $('ad-hi').style.display = 'flex'; hiAuto = false;
+    };
+    function hi(force) {
+        var d = new Date(), k = dayKey(d); if (!force && hiDay === k) return;
+        var m = hello(d), o = own(d); if (o) m = [m[0], o.t, o.b]; hiDay = k; try { localStorage.setItem(HKEY, k); } catch (e) { /* lần sau hiện lại */ }
+        adHiShow(m[1], m[2], m[0]); hiAuto = true;
+    }
+    function hiCheck() {        // qua 0 giờ: chờ người dùng đóng hộp thoại hoặc gõ xong rồi mới hiện
+        if (document.hidden || window.adGated && adGated() || hiDay === dayKey(new Date()) && !hiWait) return;
+        var a = document.activeElement; if (a && /^(TEXTAREA|SELECT|INPUT)$/.test(a.tagName)) return;
+        if (Array.prototype.some.call(document.querySelectorAll('.modal-overlay, .ad-ov, .modal'), function (e) { return getComputedStyle(e).display !== 'none'; })) return;
+        hiWait = false; hi(true);
+    }
+    window.adHiAfter = function () { setTimeout(hiCheck, 900); };       // vừa đăng nhập xong
+    function hiStart() {
+        var close = function () { $('ad-hi').style.display = 'none'; };
+        $('ad-hi-x').onclick = $('ad-hi-ok').onclick = close; $('ad-hi').onclick = function (e) { if (e.target === this) close(); };
+        try { hiDay = localStorage.getItem(HKEY) || ''; } catch (e) { /* coi như ngày mới */ }
+        if (!PC && window.ksu && typeof window.ksu.freshOpen === 'function' && window.ksu.freshOpen()) Promise.race([new Promise(function (r) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r); else r(); }).then(function () { return adHiFetch(true); }), new Promise(function (r) { setTimeout(r, 1200); })]).then(function () { if (window.adGated && adGated()) hiWait = true; else hi(true); });      // chờ câu mới nhất tối đa 1,2 giây
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) { adHiFetch(); setTimeout(hiCheck, 1200); } });
+        if (!PC) { setInterval(hiCheck, 15000); setInterval(function () { if (!document.hidden) adHiFetch(); }, 6e5); setTimeout(hiCheck, 2500); }
+    }
+    hiStart();
+    window.adDebug = { hi: hello, nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };
 })();
