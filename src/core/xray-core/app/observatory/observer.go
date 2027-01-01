@@ -34,12 +34,18 @@ type Observer struct {
 }
 
 func (o *Observer) GetObservation(ctx context.Context) (proto.Message, error) {
-	return &ObservationResult{Status: o.status}, nil
+	o.statusLock.Lock()
+	defer o.statusLock.Unlock()
+	return &ObservationResult{Status: slices.Clone(o.status)}, nil
 }
 
 func (o *Observer) Start() error {
 	if o.config != nil && len(o.config.SubjectSelector) != 0 {
-		go o.background()
+		if o.isAdaptive() {
+			go o.adaptive()
+		} else {
+			go o.background()
+		}
 	}
 	return nil
 }
