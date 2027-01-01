@@ -765,6 +765,18 @@ final class KsuBridge {
         return AlwaysOn.state(ctx.getApplicationContext()).toString();
     }
 
+    /** What still keeps the phone from running the VPN after the app is swiped away (see KeepAlive.info). */
+    @JavascriptInterface
+    public String keepAliveInfo() {
+        return KeepAlive.info(ctx.getApplicationContext());
+    }
+
+    @JavascriptInterface
+    public void keepAliveOpen() {
+        if (activity == null) return;      // headless host: no screen
+        activity.runOnUiThread(() -> KeepAlive.open(activity));
+    }
+
     /** Opens Android's VPN settings, where "Always-on VPN" and "Block connections without VPN" live. */
     @JavascriptInterface
     public void openVpnSettings() {

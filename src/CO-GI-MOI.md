@@ -1,1 +1,1 @@
-- Tiết kiệm pin, tối ưu lại app.
+- Vuốt app khỏi đa nhiệm, VPN vẫn chạy. Máy Xiaomi cần bật Tự khởi chạy cho app một lần.
