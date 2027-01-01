@@ -241,6 +241,12 @@ final class KsuBridge {
         }
     }
 
+    /** true once after the app was really opened (not after a page reload, nor when coming back from the recent apps). */
+    @JavascriptInterface
+    public boolean freshOpen() {
+        return activity instanceof MainActivity && ((MainActivity) activity).takeFreshOpen();
+    }
+
     /** The name the user gave the phone, else maker + model. */
     @JavascriptInterface
     public String deviceName() {

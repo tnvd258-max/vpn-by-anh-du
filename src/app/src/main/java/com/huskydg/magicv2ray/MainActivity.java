@@ -245,9 +245,18 @@ public class MainActivity extends Activity {
         if (web != null) web.post(() -> web.evaluateJavascript("window.checkDeepLink&&window.checkDeepLink()", null));
     }
 
+    private volatile boolean freshOpen;     // this screen was really opened, not brought back by Android; read once
+
+    boolean takeFreshOpen() {
+        boolean f = freshOpen;
+        freshOpen = false;
+        return f;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        freshOpen = savedInstanceState == null;
         ExternalHeadless.releaseForUi();        // the hidden WebUI (external API without a screen) steps aside
         ExternalSession.sweepStale(this);       // leftover of a session that did not survive a reboot / crash
         UpdateChecker.maybeAutoCheck(this);     // background, at most once a minute; no-op when switched off
