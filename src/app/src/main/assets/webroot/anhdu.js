@@ -215,7 +215,7 @@
             if (group && c !== group) return;
             (profiles[c].nodes || []).forEach(function (n) {
                 var r = _probeResults.get(_pingKey(c, n.id)), v = ms(r), h = r && health.get(_pingKey(c, n.id)), dead = !!h && h.r === r && !h.ok, live = !!h && h.r === r && h.ok;
-                var o = seen(n.rawUri); if (o) { dead = !o.ok; live = o.ok; v = o.ok ? o.ms : null; }
+                var o = seen(n.rawUri); if (o && !o.now && r) o = null; if (o) { dead = !o.ok; live = o.ok; v = o.ok ? o.ms : null; }
                 if (filter === 'fast' && !(v !== null && v <= 150)) return;
                 if (filter === 'none' && (v !== null || dead)) return;
                 if (filter === 'dead' && !dead) return;
@@ -336,7 +336,7 @@
         var b = $('ad-auto'), e = $('ad-auto-t'); if (!b) return; b.checked = auto.on;
         var now = nowNode(), n = curNode(), off = offNet(), none = auto.on && state === 'running' && obs && !now;
         e.textContent = !auto.on ? 'Server đang chọn die thì tự dùng server khác còn sống' : off ? off : none ? 'Mọi server đang die. VPN vẫn bật, server nào sống lại là tự dùng ngay'
-            : now && n && now.rawUri !== n.rawUri ? 'Server đang chọn die, đang dùng ' + now.name : 'Đang bật · trông ' + Math.min(CAP, Math.max(1, auto.list.length)) + ' server';
+            : now && n && now.rawUri !== n.rawUri ? 'Đã chuyển sang ' + now.name + ' vì server đang chọn bị die' : 'Đang bật · server đang dùng die thì mới tìm server khác';
     }
     function nowNode() {
         var u = !offNet() && auto.on && state === 'running' && obs && auto.list.find(function (x) { return obs[x] && obs[x].ok; }); if (!u) return null;
@@ -355,7 +355,13 @@
             later(); paint();
         } catch (e) { /* lần sau đo lại */ } finally { obsBusy = false; }
     }
-    setInterval(watch, 2000);
+    // nhịp chỉ chạy khi app đang hiện trên màn hình, tắt màn hình là dừng hẳn cho đỡ pin
+    window.adTick = window.adTick || function (f, ms) {
+        var id = 0;
+        function set() { if (document.hidden) { clearInterval(id); id = 0; } else if (!id) id = setInterval(f, ms); }
+        document.addEventListener('visibilitychange', set); set();
+    };
+    adTick(watch, 2000);
     window.adAuto = async function (on) {
         if (on) {
             var all = pool(), cur = curNode(), plain = function (u) { return isPlainVlessUri(u) || isPlainTrojanUri(u); };
@@ -560,8 +566,8 @@
         if (!kk || typeof kk.openVpnSettings !== 'function' || !MV_NONROOT) $('ad-always').hidden = true;
         updateRow();
         servers(); paint(); usage(); drawLive();
-        setInterval(poll, 1000);
-        setInterval(function () { if (onHome()) { paint(); if (tab() === 'tab-dashboard') adPing(false); } }, 1000);
+        adTick(poll, 1000);
+        adTick(function () { if (onHome()) { paint(); if (tab() === 'tab-dashboard') adPing(false); } }, 1000);
     }
     // Bản Windows: bỏ các mục chỉ Android mới có, đổi câu chữ và hình cho máy tính
     function pc() {
@@ -628,7 +634,7 @@
         try { hiDay = localStorage.getItem(HKEY) || ''; } catch (e) { /* coi như ngày mới */ }
         if (!PC && window.ksu && typeof window.ksu.freshOpen === 'function' && window.ksu.freshOpen()) Promise.race([new Promise(function (r) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r); else r(); }).then(function () { return adHiFetch(true); }), new Promise(function (r) { setTimeout(r, 1200); })]).then(function () { if (window.adGated && adGated()) hiWait = true; else hi(true); });      // chờ câu mới nhất tối đa 1,2 giây
         document.addEventListener('visibilitychange', function () { if (!document.hidden) { adHiFetch(); setTimeout(hiCheck, 1200); } });
-        if (!PC) { setInterval(hiCheck, 15000); setInterval(function () { if (!document.hidden) adHiFetch(); }, 6e5); setTimeout(hiCheck, 2500); }
+        if (!PC) { adTick(hiCheck, 15000); adTick(adHiFetch, 6e5); setTimeout(hiCheck, 2500); }
     }
     hiStart();
     window.adDebug = { hi: hello, nav: function (id) { switchTab(id); }, set: function (s, d) { state = s; since = Date.now() - 754000; if (d) store = d.store, hist = d.hist; paint(); usage(); drawLive(); if (d) speed(d.hist[59].d, d.hist[59].u); } };

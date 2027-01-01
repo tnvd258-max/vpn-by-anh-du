@@ -589,7 +589,7 @@
         draw();
         var ready = window.sioAfterReload;      // main.js gọi khi đã đọc xong dữ liệu trên máy; trước đó không được đồng bộ
         window.sioAfterReload = function () { var x = ready.apply(this, arguments); loaded = true; setTimeout(sync, 1500); return x; };
-        setInterval(beat, 5000);
+        (window.adTick || setInterval)(beat, 5000);
         document.addEventListener('visibilitychange', function () { if (document.hidden) { clearTimeout(tm); if (acc && loaded) sync(true); } else { last = 0; beat(); } });
         window.addEventListener('online', function () { failed = 0; sync(); });
         var old = window.writeFileB64;          // mọi thay đổi của app đều ghi file qua hàm này
