@@ -5,8 +5,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/xtls/xray-core/common"
-	"github.com/xtls/xray-core/common/task"
 	"github.com/xtls/xray-core/common/websocket"
 )
 
@@ -16,7 +14,7 @@ type connection struct {
 	*websocket.Conn
 	reader     io.Reader
 	remoteAddr net.Addr
-	keepalive  *task.Periodic
+	stopBeat   func()
 }
 
 func NewConnection(conn *websocket.Conn, remoteAddr net.Addr, extraReader io.Reader, heartbeatPeriod uint32) *connection {
@@ -25,8 +23,7 @@ func NewConnection(conn *websocket.Conn, remoteAddr net.Addr, extraReader io.Rea
 		c.reader = io.MultiReader(extraReader, conn)
 	}
 	if heartbeatPeriod != 0 {
-		c.keepalive = &task.Periodic{Execute: conn.Ping, Interval: time.Duration(heartbeatPeriod) * time.Second}
-		c.keepalive.Start()
+		c.stopBeat = startHeartbeat(c, time.Duration(heartbeatPeriod)*time.Second)
 	}
 	return c
 }
@@ -36,7 +33,9 @@ func (c *connection) Read(b []byte) (int, error) {
 }
 
 func (c *connection) Close() error {
-	common.CloseIfExists(c.keepalive)
+	if c.stopBeat != nil {
+		c.stopBeat()
+	}
 	return c.Conn.Close()
 }
 
