@@ -1,4 +1,4 @@
-- Nhận server do quản trị chia sẻ qua tài khoản: đăng nhập là tự có, quản trị đổi hoặc thu hồi thì app tự cập nhật.
-- Thêm mục Quản trị cho tài khoản quản trị: xem thành viên, chia sẻ và thu hồi server theo tài khoản hoặc từng máy.
-- Quản trị thấy email, tên máy, lần dùng cuối và lưu lượng của tài khoản đăng nhập, không đọc được link bạn tự thêm.
-- Mục Máy chủ gọn hơn: bỏ nút Kiểm tra ping và Cập nhật sub.
+- Phải đăng nhập mới dùng được app. Chưa có tài khoản thì tạo ngay trong app, link đang có trên máy vẫn giữ nguyên.
+- Tự chuyển server: bật công tắc trong mục Máy chủ, server đang dùng die thì app tự sang server khác, VPN không tắt.
+- Lời chào khi mở app và khi sang ngày mới.
+- Đang dùng Wi-Fi mà chỉ chọn dữ liệu di động thì app ghi rõ là không đi qua VPN.
