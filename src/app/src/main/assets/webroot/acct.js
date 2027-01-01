@@ -243,6 +243,7 @@
             if (quick === true && acc.reg && acc.base) await Promise.all([syncDev(), same(index(profiles), acc.base) ? null : put()]);
             else await syncLinks(await syncDev());
             if (acc) { sent = mark; failed = 0; warned = ''; acc.when = Date.now(); keep(); }
+            if (acc && acc.tr && acc.tr.length) revoke();
         } catch (e) {
             failed++;
             if (/^(out|day|big|data)$/.test(e.code || '') && warned !== e.code) { warned = e.code; showToast(e.message, 'error'); }
@@ -333,7 +334,7 @@
     function qmsg(m, bad) { var e = $('ad-qt-msg'); e.textContent = m || ''; e.className = bad ? 'bad' : ''; }
     async function act(f, done) {
         if (qtBusy) return; qtBusy = true; qmsg('Đang xử lý…'); $('ad-qt').classList.add('busy');
-        try { if (f) await f(); var two = await Promise.all([rpc('qt_xem'), rpc('qt_ds_loi_chao')]); qt = two[0]; hiList = two[1] || []; if (window.adHiFetch) adHiFetch(true); qmsg(done || ''); } catch (e) { qmsg(e.nice ? e.message : 'Có lỗi: ' + (e && e.message || e), true); }
+        try { if (f) await f(); var two = await Promise.all([rpc('qt_xem'), rpc('qt_ds_loi_chao')]); qt = two[0]; keepShare(); hiList = two[1] || []; if (window.adHiFetch) adHiFetch(true); qmsg(done || ''); } catch (e) { qmsg(e.nice ? e.message : 'Có lỗi: ' + (e && e.message || e), true); }
         finally { qtBusy = false; $('ad-qt').classList.remove('busy'); drawQt(); }
     }
     window.adManage = function () { $('ad-qt').style.display = 'flex'; qmsg(''); drawQt(); act(); };
@@ -347,6 +348,31 @@
             seen[n.rawUri] = 1; r.push({ ten: String(n.name || n.address || 'Server').slice(0, 80), link: n.rawUri });
         }); });
         return r;
+    }
+    // Quản trị xóa server ở mục Máy chủ: nếu đang chia sẻ thì mọi người cũng mất theo, khỏi vào Quản trị thu hồi.
+    // Trả về null = không chia sẻ (hỏi như thường), false = thôi không xóa, hàm = gọi sau khi đã xóa trên máy.
+    function keepShare() { if (!acc || !qt) return; acc.cg = qt.sv.map(function (x) { return { id: x.id, h: hash(x.link), n: people().filter(function (m) { return m.sv.some(function (y) { return y.sv === x.id; }); }).length }; }); keep(); }
+    window.adShareCheck = async function (gone) {
+        if (!acc || !acc.qt) return null;
+        gone = gone.filter(function (n) { return n && /^[a-z0-9]+:\/\//.test(n.rawUri || ''); });
+        var left = {}; Object.keys(profiles).forEach(function (c) { if (c !== SC) (profiles[c].nodes || []).forEach(function (n) { if (!gone.some(function (g) { return g === n; })) left[n.rawUri] = 1; }); });
+        gone = gone.filter(function (n) { return !left[n.rawUri]; }); if (!gone.length) return null;      // còn bản y hệt ở nhóm khác
+        try { var q = await Promise.race([rpc('qt_xem'), new Promise(function (r, no) { setTimeout(no, 5000); })]); if (!acc) return null; qt = q; keepShare(); } catch (e) { /* mất mạng: dùng danh sách lần trước */ }
+        var hit = (acc.cg || []).filter(function (x) { return gone.some(function (n) { return hash(n.rawUri) === x.h; }); }), many = Math.max.apply(null, hit.map(function (x) { return x.n; }).concat(0));
+        if (!hit.length) return null;
+        if (many && !await showConfirm(gone.length === 1 ? 'Xóa "' + (gone[0].name || gone[0].address || 'server') + '"? Server này đang chia sẻ cho ' + many + ' người, app của họ cũng mất theo.'
+            : 'Xóa ' + gone.length + ' server? Có ' + hit.filter(function (x) { return x.n; }).length + ' server đang chia sẻ, app của người nhận cũng mất theo.', { okText: 'Xóa và thu hồi' })) return false;
+        if (!many && !await showConfirm(gone.length === 1 ? 'Xóa "' + (gone[0].name || gone[0].address || 'server') + '"?' : 'Xóa ' + gone.length + ' server?', { okText: 'Xóa' })) return false;
+        return function () { if (!acc) return; acc.tr = (acc.tr || []).concat(hit.map(function (x) { return x.id; })); keep(); revoke(many); };
+    };
+    var revoking = false;
+    async function revoke(many) {
+        if (revoking || !acc || !acc.tr || !acc.tr.length) return; revoking = true;
+        try {
+            while (acc && acc.tr.length) { var id = acc.tr[0]; await rpc('qt_xoa_server', { p_id: id }); if (!acc) return; acc.tr = acc.tr.filter(function (x) { return x !== id; }); acc.cg = (acc.cg || []).filter(function (x) { return x.id !== id; }); keep(); }
+            if (many !== 0) showToast('Đã thu hồi, máy của người nhận sẽ tự gỡ.', 'success');
+        } catch (e) { if (many) showToast('Đã xóa trên máy này. Có mạng lại app sẽ tự thu hồi của mọi người.', 'info'); }
+        finally { revoking = false; }
     }
     function people() { return qt.tv.filter(function (m) { return m.email !== acc.email; }); }
     function drawQt() {

@@ -2268,8 +2268,10 @@ async function selectDirectNode() {
 
 async function removeCategory(category) {
     const count = (profiles[category]?.nodes || []).length;
-    if (!await showConfirm(t('confirm_delete_category', { name: category, count }))) return;
+    const shared = window.adShareCheck ? await adShareCheck(profiles[category]?.nodes || []) : null;
+    if (shared === false || (!shared && !await showConfirm(t('confirm_delete_category', { name: category, count })))) return;
     delete profiles[category];
+    if (shared) shared();
     _refreshIfPolicyGroupsUsed();
     if (activeConfig && activeConfig.startsWith(category + ':')) {
         activeConfig = null;
@@ -2636,9 +2638,11 @@ async function deleteNode(event, category, id) {
     if (!profiles[category]) return;
     const node = profiles[category].nodes.find(n => n.id === id);
     if (!node) return;
-    if (!await showConfirm(t('confirm_delete_node', { name: _nodeRemark(node) }))) return;
+    const shared = window.adShareCheck ? await adShareCheck([node]) : null;
+    if (shared === false || (!shared && !await showConfirm(t('confirm_delete_node', { name: _nodeRemark(node) })))) return;
     if (!profiles[category]) return;
     profiles[category].nodes = profiles[category].nodes.filter(n => n.id !== id);
+    if (shared) shared();
     _refreshIfPolicyGroupsUsed();
     if (activeConfig === `${category}:${id}`) {
         activeConfig = null;
