@@ -1,2 +1,1 @@
-- Quản trị xóa server ở mục Máy chủ thì thu hồi luôn của mọi người đang được chia sẻ, không phải vào Quản trị nữa.
-- Mất mạng lúc xóa thì có mạng lại app tự thu hồi tiếp.
+- Tiết kiệm pin, tối ưu lại app.
