@@ -1,4 +1,2 @@
-- Phải đăng nhập mới dùng được app. Chưa có tài khoản thì tạo ngay trong app, link đang có trên máy vẫn giữ nguyên.
-- Tự chuyển server: bật công tắc trong mục Máy chủ, server đang dùng die thì app tự sang server khác, VPN không tắt.
-- Lời chào khi mở app và khi sang ngày mới.
-- Đang dùng Wi-Fi mà chỉ chọn dữ liệu di động thì app ghi rõ là không đi qua VPN.
+- Quản trị xóa server ở mục Máy chủ thì thu hồi luôn của mọi người đang được chia sẻ, không phải vào Quản trị nữa.
+- Mất mạng lúc xóa thì có mạng lại app tự thu hồi tiếp.
