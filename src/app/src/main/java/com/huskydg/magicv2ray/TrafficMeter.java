@@ -1,6 +1,11 @@
 package com.huskydg.magicv2ray;
 
 import android.content.Context;
+import java.util.concurrent.ScheduledFuture;
+import android.os.PowerManager;
+import android.content.IntentFilter;
+import android.content.Intent;
+import android.content.BroadcastReceiver;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -31,10 +36,12 @@ final class TrafficMeter {
     static final String ROOT_IFACE = "xraytun0";
     static final Pattern IFACE_RE = Pattern.compile("^[A-Za-z0-9_.:-]{1,15}$");
 
-    private static final long PERIOD_MS = 1000;
+    private static final long PERIOD_MS = 2000;
     private static final int ROOT_CAT_EVERY = 2;
 
     private static ScheduledExecutorService exec;
+    private static ScheduledFuture<?> job;
+    private static BroadcastReceiver screen;       // nobody reads the speed while the screen is off
     private static Context app;
     private static volatile String line = "";     // "↑ 1.2 KB/s  ↓ 30 KB/s", "" until two samples exist
     private static volatile String totals = "";    // "Total ↑ 3.1 MB  ↓ 40 MB since the proxy started"
@@ -70,13 +77,46 @@ final class TrafficMeter {
             t.setDaemon(true);
             return t;
         });
-        exec.scheduleWithFixedDelay(TrafficMeter::sample, 0, PERIOD_MS, TimeUnit.MILLISECONDS);
+        PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        setSampling(pm == null || pm.isInteractive());
+        screen = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                setSampling(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()));
+            }
+        };
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        try {
+            app.registerReceiver(screen, f);       // system broadcasts only: no export flag needed
+        } catch (RuntimeException e) {             // cannot watch the screen: keep sampling
+            screen = null;
+            setSampling(true);
+        }
+    }
+
+    private static synchronized void setSampling(boolean on) {
+        if (exec == null || on == (job != null)) return;
+        if (on) {
+            job = exec.scheduleWithFixedDelay(TrafficMeter::sample, 0, PERIOD_MS, TimeUnit.MILLISECONDS);
+        } else {
+            job.cancel(false);
+            job = null;
+        }
     }
 
     static synchronized void stop() {
         if (exec == null) return;
         exec.shutdownNow();
         exec = null;
+        job = null;
+        if (screen != null) {
+            try {
+                app.unregisterReceiver(screen);
+            } catch (RuntimeException ignored) {
+            }
+            screen = null;
+        }
         line = "";
         totals = "";
     }
