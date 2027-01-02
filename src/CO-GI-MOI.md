@@ -1,1 +1,1 @@
-- App gọn và nhẹ hơn: bỏ bớt mục ít dùng trong Cài đặt, bớt ghi nhật ký chạy nền.
+- Tiết kiệm pin, tối ưu lại app.

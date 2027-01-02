@@ -562,7 +562,8 @@
         if (kk && typeof kk.setNotifTraffic === 'function') {
             try { nt.checked = !!kk.getNotifTraffic(); } catch (e) { /* keep off */ }
             nt.onchange = function () { kk.setNotifTraffic(nt.checked); };
-        } else $('ad-notif-row').parentNode.hidden = true;
+        } else $('ad-notif-row').hidden = true;
+        if (!kk || typeof kk.openVpnSettings !== 'function' || !MV_NONROOT) $('ad-always').hidden = true;
         updateRow();
         servers(); paint(); usage(); drawLive();
         adTick(poll, 1000);
@@ -574,6 +575,7 @@
         document.querySelectorAll('.ad-row[onclick*="tab-access"]').forEach(function (b) { b.classList.add('ad-noPc'); });
         $('ad-st-pick').textContent = 'Bấm vào cột để xem chi tiết';
         $('ad-share-none').textContent = 'Bản máy tính chưa phát wifi qua VPN được. Có thể chia sẻ bằng proxy bên dưới.';
+        document.querySelector('#tab-me .ad-row[onclick*="tab-network"] small').textContent = 'Chọn card mạng, IPv6';
         document.querySelector('.ad-path .ad-end svg').innerHTML = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>';
     }
     // Mục "Kiểm tra bản cập nhật": bấm hộ nút kiểm tra có sẵn của app và hiện lại trạng thái của nó
