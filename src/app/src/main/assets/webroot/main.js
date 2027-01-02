@@ -940,6 +940,19 @@ function loadState(callback) {
                         customConfigText = _dropMark255Text(customConfigText);
                         writeFileB64(CONFIG_JSON, customConfigText, () => {});
                     }
+                    // Bản cũ mặc định ghi mọi kết nối vào nhật ký ("info"), tốn pin. Hạ xuống "warning" đúng một lần;
+                    // sau đó ai tự chọn lại "info" thì giữ nguyên. Cấu hình mới có hiệu lực từ lần bật VPN sau.
+                    if (!advSettings.logLite) {
+                        advSettings.logLite = true;
+                        if (advSettings.loglevel === 'info') {
+                            advSettings.loglevel = 'warning';
+                            if (!advSettings.proMode && /"loglevel"\s*:\s*"info"/.test(customConfigText)) {
+                                customConfigText = customConfigText.replace(/("loglevel"\s*:\s*)"info"/, '$1"warning"');
+                                writeFileB64(CONFIG_JSON, customConfigText, () => {});
+                            }
+                        }
+                        writeFileB64(SETTINGS_FILE, utoa(JSON.stringify(advSettings)), () => {});
+                    }
                     execShell(`cat '${HOSTS_FILE}' 2>/dev/null || echo ''`, (hostsRaw) => {
                         initHostsFileIfNeeded(hostsRaw || '', (finalText) => {
                             hostsFileText = finalText;

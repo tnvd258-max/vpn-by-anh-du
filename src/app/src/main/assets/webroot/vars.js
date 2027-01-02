@@ -258,7 +258,8 @@ const BASE_ROUTING_RULES = [
         }
 ];
 let advSettings = {
-    loglevel: "info",
+    loglevel: "warning",
+    logLite: true,            // mức "info" cũ đã được hạ một lần (main.js loadState)
     sniffing: true,
     routeOnly: false,
     // Xray routing.domainStrategy: "AsIs" | "IPIfNonMatch" | "IPOnDemand".

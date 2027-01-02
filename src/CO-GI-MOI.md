@@ -1,1 +1,1 @@
-- Vuốt app khỏi đa nhiệm, VPN vẫn chạy. Máy Xiaomi cần bật Tự khởi chạy cho app một lần.
+- App gọn và nhẹ hơn: bỏ bớt mục ít dùng trong Cài đặt, bớt ghi nhật ký chạy nền.

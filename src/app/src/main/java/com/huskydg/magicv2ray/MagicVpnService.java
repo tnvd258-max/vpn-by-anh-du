@@ -58,8 +58,6 @@ public class MagicVpnService extends VpnService {
     static volatile android.content.Context appContext;
 
     static final String ACTION_START = "com.huskydg.magicv2ray.VPN_START";
-    /** From KeepAlive, moments after the app was swiped away: start again only if the process was killed. */
-    static final String ACTION_RESUME = "com.huskydg.magicv2ray.VPN_RESUME";
     /** What the system sends to start an "Always-on VPN" (same as VpnService.SERVICE_INTERFACE, which needs API 29). */
     private static final String SERVICE_INTERFACE_ACTION = "android.net.VpnService";
 
@@ -105,17 +103,15 @@ public class MagicVpnService extends VpnService {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_START.equals(action)) {
             new Thread(this::bringUp, "mv-vpn-up").start();
-            return START_STICKY;                   // killed while on: the system starts us again (null intent)
-        } else if (intent == null || ACTION_RESUME.equals(action) || SERVICE_INTERFACE_ACTION.equals(action)) {
+        } else if (intent == null || SERVICE_INTERFACE_ACTION.equals(action)) {
             // Started by the system, not by the app: "Always-on VPN" (boot, after a crash, after the
-            // app was updated), or the process was killed with the VPN on (swiped away). Nobody is waiting for an answer here, so the saved config decides.
+            // app was updated). Nobody is waiting for an answer here, so the saved config decides.
             if (tun != null || VpnController.isStarting()) {
-                return START_STICKY;               // already up / coming up: nothing to do
+                return START_NOT_STICKY;           // already up / coming up: nothing to do
             }
             if (canAutoStart()) {
                 VpnController.markStarting();
                 new Thread(this::bringUp, "mv-vpn-up").start();
-                return START_STICKY;
             } else {
                 VpnController.setFailed("Always-on VPN: no saved config or VPN permission missing, open the app once");
                 stopSelf();
@@ -124,13 +120,6 @@ public class MagicVpnService extends VpnService {
             stopSelf();
         }
         return START_NOT_STICKY;
-    }
-
-    /** The app was swiped out of the recents list. Stock Android keeps this service, some phones kill the process. */
-    @Override
-    public void onTaskRemoved(Intent rootIntent) {
-        if (!closing && (tun != null || VpnController.isStarting())) KeepAlive.schedule(this);
-        super.onTaskRemoved(rootIntent);
     }
 
     /** True when the engine can come up without the UI: VpnService mode, a saved config, VPN consent given. */
@@ -186,7 +175,6 @@ public class MagicVpnService extends VpnService {
 
     /** Stops everything; safe to call repeatedly and from any thread. */
     void shutdown() {
-        KeepAlive.cancel(this);
         synchronized (lock) {
             teardownLocked();
         }

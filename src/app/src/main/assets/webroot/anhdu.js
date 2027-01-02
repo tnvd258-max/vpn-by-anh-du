@@ -562,13 +562,10 @@
         if (kk && typeof kk.setNotifTraffic === 'function') {
             try { nt.checked = !!kk.getNotifTraffic(); } catch (e) { /* keep off */ }
             nt.onchange = function () { kk.setNotifTraffic(nt.checked); };
-        } else $('ad-notif-row').hidden = true;
-        if (!kk || typeof kk.openVpnSettings !== 'function' || !MV_NONROOT) $('ad-always').hidden = true;
+        } else $('ad-notif-row').parentNode.hidden = true;
         updateRow();
         servers(); paint(); usage(); drawLive();
         adTick(poll, 1000);
-        keepRow(); adTick(keepAsk, 10000);
-        document.addEventListener('visibilitychange', function () { if (!document.hidden) keepRow(); });
         adTick(function () { if (onHome()) { paint(); if (tab() === 'tab-dashboard') adPing(false); } }, 1000);
     }
     // Bản Windows: bỏ các mục chỉ Android mới có, đổi câu chữ và hình cho máy tính
@@ -577,39 +574,10 @@
         document.querySelectorAll('.ad-row[onclick*="tab-access"]').forEach(function (b) { b.classList.add('ad-noPc'); });
         $('ad-st-pick').textContent = 'Bấm vào cột để xem chi tiết';
         $('ad-share-none').textContent = 'Bản máy tính chưa phát wifi qua VPN được. Có thể chia sẻ bằng proxy bên dưới.';
-        document.querySelector('#tab-me .ad-row[onclick*="tab-network"] small').textContent = 'Chọn card mạng, IPv6';
         document.querySelector('.ad-path .ad-end svg').innerHTML = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>';
     }
     // Mục "Kiểm tra bản cập nhật": bấm hộ nút kiểm tra có sẵn của app và hiện lại trạng thái của nó
     window.adUpdate = function () { var b = $('btn-update-check'); if (b && !b.disabled) b.click(); };
-    // Vuốt app khỏi đa nhiệm mà VPN vẫn chạy: máy phải cho app chạy nền, Xiaomi còn cần bật Tự khởi chạy
-    function keepInfo() {
-        var k = window.ksu;
-        if (!k || !MV_NONROOT || typeof k.keepAliveInfo !== 'function') return null;
-        try { return JSON.parse(k.keepAliveInfo()); } catch (e) { return null; }
-    }
-    window.adKeepOpen = function () {
-        var i = keepInfo(); if (!i) return;
-        if (i.battery && i.xiaomi && i.autostart !== 1) showToast('Tìm VPN by Anh Du trong danh sách rồi bật lên', 'info');
-        ksu.keepAliveOpen();
-    };
-    function keepRow() {
-        var i = keepInfo(), r = $('ad-keep');
-        r.hidden = !i; if (!i) return;
-        r.querySelector('small').textContent = !i.battery ? 'Bấm để cho phép app chạy nền'
-            : i.autostart === 1 ? 'Đã bật, vuốt app đi VPN vẫn chạy'
-            : i.autostart === 0 ? 'Bấm để bật Tự khởi chạy cho app' : 'Kiểm tra app đã bật Tự khởi chạy chưa';
-    }
-    // Nhắc đúng một lần, khi VPN đang chạy mà máy còn chặn
-    var keepAsking = false;
-    async function keepAsk() {
-        if (keepAsking || state !== 'running' || !onHome() || tab() !== 'tab-dashboard') return;
-        try { if (localStorage.getItem('ad_keep_asked')) return; } catch (e) { return; }
-        var i = keepInfo(); if (!i || !i.battery || i.autostart !== 0) return;
-        keepAsking = true;
-        try { localStorage.setItem('ad_keep_asked', '1'); } catch (e) { /* hỏi lại lần sau */ }
-        if (await showConfirm('Máy này sẽ tắt VPN khi vuốt app khỏi đa nhiệm. Bật Tự khởi chạy cho VPN by Anh Du để VPN chạy tiếp?', { okText: 'Mở cài đặt' })) adKeepOpen();
-    }
     function updateRow() {
         var row = $('ad-upd'), st = $('app-update-status');
         if (!window.ksu || typeof window.ksu.checkUpdate !== 'function' || !st) { row.hidden = true; return; }
